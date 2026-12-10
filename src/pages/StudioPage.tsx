@@ -39,6 +39,7 @@ export function StudioPage() {
   const addTemplateCard = useProjectStore((s) => s.addTemplateCard);
   const removeCard = useProjectStore((s) => s.removeCard);
   const resetActiveCard = useProjectStore((s) => s.resetActiveCard);
+  const resetCard = useProjectStore((s) => s.resetCard);
   const updateLayerPositionForRatio = useProjectStore((s) => s.updateLayerPositionForRatio);
   const deleteLayer = useProjectStore((s) => s.deleteLayer);
 
@@ -168,12 +169,12 @@ export function StudioPage() {
           </div>
 
           {mode === 'cards' && (
-            <div className="hidden sm:flex items-center gap-1">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => useProjectStore.temporal.getState().undo()}
                 aria-label="Undo"
-                className="w-8 h-8 flex items-center justify-center rounded-[6px] hover:bg-[#E6E2D9]"
+                className="hidden sm:flex w-8 h-8 items-center justify-center rounded-[6px] hover:bg-[#E6E2D9]"
               >
                 <Undo2 size={14} />
               </button>
@@ -181,18 +182,18 @@ export function StudioPage() {
                 type="button"
                 onClick={() => useProjectStore.temporal.getState().redo()}
                 aria-label="Redo"
-                className="w-8 h-8 flex items-center justify-center rounded-[6px] hover:bg-[#E6E2D9]"
+                className="hidden sm:flex w-8 h-8 items-center justify-center rounded-[6px] hover:bg-[#E6E2D9]"
               >
                 <Redo2 size={14} />
               </button>
               <button
                 type="button"
                 onClick={resetActiveCard}
-                title="Reset active card to template defaults"
-                aria-label="Reset card"
-                className="w-8 h-8 flex items-center justify-center rounded-[6px] hover:bg-[#E6E2D9]"
+                title="Reset this card back to default design"
+                className="btn-secondary h-8 px-2.5 text-[12px] inline-flex items-center gap-1"
               >
-                <RotateCcw size={14} />
+                <RotateCcw size={13} />
+                <span className="hidden sm:inline">Reset card</span>
               </button>
             </div>
           )}
@@ -268,19 +269,34 @@ export function StudioPage() {
                     <span className="text-[10px] font-mono-ui truncate text-[#121211]">
                       {idx + 1}. {c.title}
                     </span>
-                    {cards.length > 1 && (
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          removeCard(c.id);
+                          resetCard(c.id);
                         }}
-                        aria-label={`Remove ${c.title}`}
-                        className="opacity-60 hover:opacity-100 text-[#B91C1C]"
+                        title={`Reset ${c.title} to default`}
+                        aria-label={`Reset ${c.title}`}
+                        className="opacity-65 hover:opacity-100 text-[#4B4944] hover:text-[#121211]"
                       >
-                        <Trash2 size={11} />
+                        <RotateCcw size={11} />
                       </button>
-                    )}
+                      {cards.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeCard(c.id);
+                          }}
+                          title={`Remove ${c.title}`}
+                          aria-label={`Remove ${c.title}`}
+                          className="opacity-60 hover:opacity-100 text-[#B91C1C]"
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

@@ -334,7 +334,11 @@ function buildAcidFlashCard(templateId: TemplateId, data: GitHubRecapData): Card
     accentColor: '#D9FF9E',
     textColor: '#121211',
     surfaceColor: 'rgba(248,247,238,0.78)',
-    payload: { code: `2026-${data.profile.id}` },
+    payload: {
+      mode: 'barcode',
+      url: data.profile.profileUrl,
+      code: `github.com/${data.profile.username}`,
+    },
     ratioLayouts: {
       '16:9': { x: 0.04, y: 0.05, w: 0.14, h: 0.1 },
     },
@@ -1078,7 +1082,11 @@ function buildCrimsonStageCard(templateId: TemplateId, data: GitHubRecapData): C
       accentColor: '#E4523A',
       textColor: '#F5EFE6',
       surfaceColor: '#130B0A',
-      payload: { code: `26-${data.profile.id}` },
+      payload: {
+        mode: 'barcode',
+        url: data.profile.profileUrl,
+        code: `github.com/${data.profile.username}`,
+      },
     },
     {
       id: `${templateId}-body`,

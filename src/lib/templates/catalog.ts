@@ -501,7 +501,9 @@ function buildGitHubIdentity(data: GitHubRecapData): CardDoc {
         textColor: '#121211',
         surfaceColor: '#FFFDF6',
         payload: {
-          code: `GH-${data.profile.id}`,
+          mode: 'barcode',
+          url: data.profile.profileUrl,
+          code: `github.com/${data.profile.username}`,
         },
         ratioLayouts: {
           '16:9': { x: 0.62, y: 0.81, w: 0.32, h: 0.11 },
@@ -1448,6 +1450,8 @@ function buildBiggestProject(data: GitHubRecapData): CardDoc {
         textColor: '#121211',
         surfaceColor: '#FFFDF6',
         payload: {
+          mode: 'barcode',
+          url: repo?.url || data.profile.profileUrl,
           code: `VOL26-${repoName.slice(0, 8).toUpperCase()}`,
         },
         ratioLayouts: {

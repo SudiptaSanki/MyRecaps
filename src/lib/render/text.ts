@@ -1,6 +1,33 @@
 import type { TextLayer } from '@/types/recap';
 import { fontSpec } from './fonts';
 
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0] + clean[0], 16) || 0,
+      parseInt(clean[1] + clean[1], 16) || 0,
+      parseInt(clean[2] + clean[2], 16) || 0,
+    ];
+  }
+  const n = parseInt(clean.slice(0, 6), 16);
+  if (Number.isNaN(n)) return [245, 245, 245];
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return `#${((1 << 24) + (clamp(r) << 16) + (clamp(g) << 8) + clamp(b)).toString(16).slice(1)}`;
+}
+
+/** Mixes a base hex color toward white (amount > 0) or black (amount < 0) */
+function mixHex(hex: string, targetHex: string, ratio: number): string {
+  const [r1, g1, b1] = hexToRgb(hex);
+  const [r2, g2, b2] = hexToRgb(targetHex);
+  const t = Math.max(0, Math.min(1, ratio));
+  return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+}
+
 /**
  * Word-wraps text cleanly inside maxWidth, breaking long tokens (like repo slugs)
  * gracefully so nothing overflows card edges at any aspect ratio.
@@ -173,14 +200,28 @@ export function drawTextLayer(
     }
 
     if (layer.fillStyle === 'chrome') {
+      // Dynamic anodized liquid chrome: pure silver when color is white/near-white,
+      // tinted metallic chrome when user chooses any custom color!
+      const base = layer.color || '#FFFDF6';
+      const [br, bg, bb] = hexToRgb(base);
+      const isNeutralLight = Math.max(br, bg, bb) - Math.min(br, bg, bb) < 28 && (br + bg + bb) / 3 > 200;
+
       const grad = ctx.createLinearGradient(0, y, 0, y + fontSize);
-      grad.addColorStop(0.0, '#FFFFFF');
-      grad.addColorStop(0.28, '#D7DBE2');
-      grad.addColorStop(0.49, '#575C66');
-      grad.addColorStop(0.52, '#F7F8FA');
-      grad.addColorStop(0.76, '#A6ACB8');
-      grad.addColorStop(1.0, '#262930');
-      ctx.fillStyle = grad;
+      if (isNeutralLight) {
+        grad.addColorStop(0.0, '#FFFFFF');
+        grad.addColorStop(0.28, '#D7DBE2');
+        grad.addColorStop(0.49, '#575C66');
+        grad.addColorStop(0.52, '#F7F8FA');
+        grad.addColorStop(0.76, '#A6ACB8');
+        grad.addColorStop(1.0, '#262930');
+      } else {
+        grad.addColorStop(0.0, mixHex(base, '#FFFFFF', 0.85));
+        grad.addColorStop(0.28, mixHex(base, '#FFFFFF', 0.25));
+        grad.addColorStop(0.49, mixHex(base, '#0B0C10', 0.58));
+        grad.addColorStop(0.52, mixHex(base, '#FFFFFF', 0.72));
+        grad.addColorStop(0.76, base);
+        grad.addColorStop(1.0, mixHex(base, '#0B0C10', 0.72));
+      }
 
       // Subtle chrome back-extrusion
       ctx.save();
@@ -198,11 +239,23 @@ export function drawTextLayer(
       ctx.lineJoin = 'round';
       ctx.strokeText(line, anchorX, y);
     } else if (layer.fillStyle === 'gold-crimson') {
+      // Dynamic editorial metallic gradient: preserves iconic gold->crimson for default #F6C87D,
+      // and smoothly generates a rich multi-stop gradient in ANY color the user picks!
+      const base = (layer.color || '#F6C87D').toUpperCase();
+      const isDefaultGold = base === '#F6C87D';
+
       const grad = ctx.createLinearGradient(0, y, 0, y + fontSize);
-      grad.addColorStop(0.0, '#FFF2C6');
-      grad.addColorStop(0.38, '#F6C87D');
-      grad.addColorStop(0.75, '#E4523A');
-      grad.addColorStop(1.0, '#B91C1C');
+      if (isDefaultGold) {
+        grad.addColorStop(0.0, '#FFF2C6');
+        grad.addColorStop(0.38, '#F6C87D');
+        grad.addColorStop(0.75, '#E4523A');
+        grad.addColorStop(1.0, '#B91C1C');
+      } else {
+        grad.addColorStop(0.0, mixHex(base, '#FFFFFF', 0.65));
+        grad.addColorStop(0.38, base);
+        grad.addColorStop(0.76, mixHex(base, '#120C14', 0.36));
+        grad.addColorStop(1.0, mixHex(base, '#0D0807', 0.62));
+      }
 
       // Deep offset shadow
       ctx.save();
@@ -221,7 +274,7 @@ export function drawTextLayer(
       ctx.strokeText(line, anchorX, y);
     } else if (layer.fillStyle === 'outline') {
       ctx.lineWidth = Math.max(2, (layer.strokeWidth ?? 3) * scale);
-      ctx.strokeStyle = layer.strokeColor ?? layer.color;
+      ctx.strokeStyle = layer.color;
       ctx.lineJoin = 'round';
       ctx.strokeText(line, anchorX, y);
     } else {

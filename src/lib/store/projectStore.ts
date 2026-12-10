@@ -115,6 +115,7 @@ export interface ProjectState {
   addTemplateCard: (templateId: TemplateId, packId?: PackId) => void;
   removeCard: (cardId: string) => void;
   resetActiveCard: () => void;
+  resetCard: (cardId: string) => void;
 
   updateCardBackground: (cardId: string, patch: Partial<CardBackground>) => void;
   updateCardEffects: (cardId: string, patch: Partial<CardEffects>) => void;
@@ -130,6 +131,7 @@ export interface ProjectState {
   addStickerLayer: (cardId: string, stickerId: StickerId) => void;
   addShapeLayer: (cardId: string, shapeKind: ShapeKind) => void;
   addImageLayer: (cardId: string, dataUrl: string, name?: string) => void;
+  addQrBarcodeLayer: (cardId: string, mode: 'qr' | 'barcode') => void;
   deleteLayer: (cardId: string, layerId: string) => void;
   reorderLayer: (cardId: string, layerId: string, direction: 'up' | 'down') => void;
 
@@ -344,14 +346,19 @@ export const useProjectStore = create<ProjectState>()(
 
       resetActiveCard: () => {
         const s = getState();
-        const active = s.cards.find((c) => c.id === s.activeCardId);
-        if (!active) return;
-        const packId = active.packId ?? s.activePackId;
-        const rebuilt = getDesignerPack(packId).buildCard(active.templateId, s.recapData ?? SAMPLE_RECAP_DATA);
-        const restored: CardDoc = { ...rebuilt, id: active.id };
+        if (s.activeCardId) s.resetCard(s.activeCardId);
+      },
+
+      resetCard: (cardId) => {
+        const s = getState();
+        const target = s.cards.find((c) => c.id === cardId);
+        if (!target) return;
+        const packId = target.packId ?? s.activePackId;
+        const rebuilt = getDesignerPack(packId).buildCard(target.templateId, s.recapData ?? SAMPLE_RECAP_DATA);
+        const restored: CardDoc = { ...rebuilt, id: target.id };
         setState({
-          cards: s.cards.map((c) => (c.id === active.id ? restored : c)),
-          selectedLayerId: null,
+          cards: s.cards.map((c) => (c.id === target.id ? restored : c)),
+          selectedLayerId: s.activeCardId === cardId ? null : s.selectedLayerId,
         });
         schedulePersist(getState());
       },
@@ -545,6 +552,41 @@ export const useProjectStore = create<ProjectState>()(
         };
         setState((s) => ({
           cards: s.cards.map((c) => (c.id === cardId ? { ...c, layers: [...c.layers, layer] } : c)),
+          selectedLayerId: id,
+        }));
+        schedulePersist(getState());
+      },
+
+      addQrBarcodeLayer: (cardId, mode) => {
+        const s = getState();
+        const data = s.recapData ?? SAMPLE_RECAP_DATA;
+        const id = `qr-${Date.now().toString(36)}`;
+        const layer: CardLayer = {
+          id,
+          name: mode === 'qr' ? 'Scannable QR Code' : 'Profile Barcode',
+          role: 'custom',
+          type: 'dataviz',
+          visible: true,
+          x: mode === 'qr' ? 0.68 : 0.62,
+          y: mode === 'qr' ? 0.72 : 0.78,
+          w: mode === 'qr' ? 0.24 : 0.3,
+          h: mode === 'qr' ? 0.2 : 0.11,
+          rotation: 0,
+          opacity: 1,
+          vizKind: 'barcode-graphic',
+          primaryColor: '#121211',
+          secondaryColor: '#FFFFFF',
+          accentColor: '#FF4A12',
+          textColor: '#121211',
+          surfaceColor: '#FFFFFF',
+          payload: {
+            mode,
+            url: data.profile.profileUrl,
+            code: `github.com/${data.profile.username}`,
+          },
+        };
+        setState((st) => ({
+          cards: st.cards.map((c) => (c.id === cardId ? { ...c, layers: [...c.layers, layer] } : c)),
           selectedLayerId: id,
         }));
         schedulePersist(getState());

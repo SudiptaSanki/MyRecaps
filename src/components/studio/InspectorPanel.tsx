@@ -14,6 +14,8 @@ import {
   Loader2,
   Palette,
   Plus,
+  QrCode,
+  RotateCcw,
   Sliders,
   Sparkles,
   Sticker,
@@ -116,6 +118,8 @@ export function InspectorPanel({
   const addStickerLayer = useProjectStore((s) => s.addStickerLayer);
   const addShapeLayer = useProjectStore((s) => s.addShapeLayer);
   const addImageLayer = useProjectStore((s) => s.addImageLayer);
+  const addQrBarcodeLayer = useProjectStore((s) => s.addQrBarcodeLayer);
+  const resetCard = useProjectStore((s) => s.resetCard);
   const deleteLayer = useProjectStore((s) => s.deleteLayer);
   const reorderLayer = useProjectStore((s) => s.reorderLayer);
 
@@ -254,15 +258,90 @@ export function InspectorPanel({
 
       {/* Inspector Body */}
       <div ref={scrollContainerRef} className="flex-1 overflow-y-auto studio-scroll p-4 space-y-5">
-        {/* CONTEXTUAL DATA-VIZ INSPECTOR (appears right at top whenever user clicks Heatmap, Barcode, Receipt, CD-R, etc.) */}
+        {/* CONTEXTUAL DATA-VIZ INSPECTOR (appears right at top whenever user clicks QR/Barcode, Heatmap, Receipt, CD-R, etc.) */}
         {selectedLayer && selectedLayer.type === 'dataviz' && (
           <div className="bg-white border-2 border-[#FF4A12] rounded-[8px] p-3.5 space-y-3">
             <div className="text-[12px] font-mono-ui font-semibold text-[#121211]">
               Editing Graphic — {selectedLayer.name}
             </div>
+
+            {/* BARCODE / SCANNABLE QR CODE CONTROLS */}
+            {selectedLayer.vizKind === 'barcode-graphic' && (
+              <div className="space-y-3 pb-3 border-b border-[rgba(18,18,17,0.12)]">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-medium text-[#4B4944] block">Code format</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(['barcode', 'qr'] as const).map((m) => {
+                      const active = String(selectedLayer.payload.mode ?? 'barcode') === m;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            const nextPatch: Partial<typeof selectedLayer> = {
+                              name: m === 'qr' ? 'Scannable QR Code' : 'Profile Barcode',
+                              payload: { ...selectedLayer.payload, mode: m },
+                            };
+                            // Automatically give QR codes a comfortable square-ish height if currently a thin barcode strip
+                            if (m === 'qr' && selectedLayer.h < 0.16) {
+                              nextPatch.h = 0.19;
+                              nextPatch.w = Math.max(selectedLayer.w, 0.22);
+                            }
+                            updateLayer(card.id, selectedLayer.id, nextPatch);
+                          }}
+                          className={`h-9 px-2.5 text-[12px] font-medium rounded-[6px] border transition-colors ${
+                            active
+                              ? 'bg-[#121211] text-[#F1EEE7] border-[#121211]'
+                              : 'bg-[#F1EEE7] text-[#121211] border-[rgba(18,18,17,0.2)]'
+                          }`}
+                        >
+                          {m === 'qr' ? 'Scannable QR Code' : 'Editorial Barcode'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[#4B4944] block">
+                    Target link URL (scanned by phone camera)
+                  </label>
+                  <input
+                    type="url"
+                    value={String(selectedLayer.payload.url ?? recapData?.profile.profileUrl ?? 'https://github.com')}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      updateLayer(card.id, selectedLayer.id, {
+                        payload: { ...selectedLayer.payload, url: val },
+                      });
+                    }}
+                    placeholder="https://github.com/username"
+                    className="w-full h-9 px-2.5 bg-[#F1EEE7]/60 border border-[rgba(18,18,17,0.22)] rounded-[5px] text-[12px] font-mono-ui"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[#4B4944] block">Caption underneath</label>
+                  <input
+                    type="text"
+                    value={String(selectedLayer.payload.code ?? '')}
+                    onChange={(e) =>
+                      updateLayer(card.id, selectedLayer.id, {
+                        payload: { ...selectedLayer.payload, code: e.target.value },
+                      })
+                    }
+                    placeholder="github.com/username"
+                    className="w-full h-8 px-2.5 bg-[#F1EEE7]/60 border border-[rgba(18,18,17,0.22)] rounded-[5px] text-[12px] font-mono-ui"
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-2">
               <label className="text-[11px] flex flex-col gap-1">
-                <span className="text-[#4B4944]">Primary</span>
+                <span className="text-[#4B4944]">
+                  {selectedLayer.vizKind === 'barcode-graphic' ? 'Code Ink' : 'Primary'}
+                </span>
                 <input
                   type="color"
                   value={selectedLayer.primaryColor}
@@ -271,19 +350,37 @@ export function InspectorPanel({
                 />
               </label>
               <label className="text-[11px] flex flex-col gap-1">
-                <span className="text-[#4B4944]">Accent</span>
+                <span className="text-[#4B4944]">
+                  {selectedLayer.vizKind === 'barcode-graphic' ? 'Label Color' : 'Accent'}
+                </span>
                 <input
                   type="color"
-                  value={selectedLayer.accentColor}
-                  onChange={(e) => updateLayer(card.id, selectedLayer.id, { accentColor: e.target.value })}
+                  value={
+                    selectedLayer.vizKind === 'barcode-graphic'
+                      ? selectedLayer.textColor
+                      : selectedLayer.accentColor
+                  }
+                  onChange={(e) =>
+                    updateLayer(
+                      card.id,
+                      selectedLayer.id,
+                      selectedLayer.vizKind === 'barcode-graphic'
+                        ? { textColor: e.target.value }
+                        : { accentColor: e.target.value }
+                    )
+                  }
                   className="w-full h-8 cursor-pointer rounded border border-[rgba(18,18,17,0.2)]"
                 />
               </label>
               <label className="text-[11px] flex flex-col gap-1">
-                <span className="text-[#4B4944]">Surface</span>
+                <span className="text-[#4B4944]">
+                  {selectedLayer.vizKind === 'barcode-graphic' ? 'Background' : 'Surface'}
+                </span>
                 <input
                   type="color"
-                  value={selectedLayer.surfaceColor}
+                  value={
+                    selectedLayer.surfaceColor.startsWith('#') ? selectedLayer.surfaceColor : '#FFFFFF'
+                  }
                   onChange={(e) => updateLayer(card.id, selectedLayer.id, { surfaceColor: e.target.value })}
                   className="w-full h-8 cursor-pointer rounded border border-[rgba(18,18,17,0.2)]"
                 />
@@ -456,8 +553,8 @@ export function InspectorPanel({
                       className="w-full h-9 px-2 bg-[#F1EEE7]/50 border border-[rgba(18,18,17,0.22)] rounded-[6px] text-[12px]"
                     >
                       <option value="solid">Solid ink</option>
-                      <option value="chrome">Y2K Chrome</option>
-                      <option value="gold-crimson">Gold-to-Crimson</option>
+                      <option value="chrome">Y2K Chrome (Tinted)</option>
+                      <option value="gold-crimson">Metallic Gradient</option>
                       <option value="extrude">3D Extrude</option>
                       <option value="outline">Outline stroke</option>
                     </select>
@@ -1148,6 +1245,30 @@ export function InspectorPanel({
               </div>
             )}
 
+            <div className="space-y-2 pb-4 border-b border-[rgba(18,18,17,0.14)]">
+              <h3 className="text-[13px] font-semibold">Scannable QR code &amp; barcode</h3>
+              <p className="text-[12px] text-[#4B4944]">
+                Links to your GitHub profile by default—edit the URL anytime after placing.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => addQrBarcodeLayer(card.id, 'qr')}
+                  className="btn-primary h-10 px-2.5 text-[12px] inline-flex items-center justify-center gap-1.5"
+                >
+                  <QrCode size={14} />
+                  Add QR Code
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addQrBarcodeLayer(card.id, 'barcode')}
+                  className="btn-secondary h-10 px-2.5 text-[12px] inline-flex items-center justify-center gap-1.5"
+                >
+                  Add Barcode
+                </button>
+              </div>
+            </div>
+
             <div className="space-y-2">
               <h3 className="text-[13px] font-semibold">Y2K vector stickers</h3>
               <p className="text-[12px] text-[#4B4944]">Click any sticker to place it on your card, then drag or resize.</p>
@@ -1252,7 +1373,17 @@ export function InspectorPanel({
         {/* LAYERS TAB */}
         {tab === 'layers' && (
           <div className="space-y-2">
-            <h3 className="text-[13px] font-semibold mb-2">Layer order (top to bottom)</h3>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h3 className="text-[13px] font-semibold">Layer order (top to bottom)</h3>
+              <button
+                type="button"
+                onClick={() => resetCard(card.id)}
+                className="btn-secondary h-8 px-2.5 text-[11.5px] inline-flex items-center gap-1"
+              >
+                <RotateCcw size={12} />
+                Reset card
+              </button>
+            </div>
             {[...card.layers].reverse().map((layer) => {
               const isSel = layer.id === selectedLayerId;
               return (

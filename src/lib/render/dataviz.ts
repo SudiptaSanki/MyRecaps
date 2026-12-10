@@ -1,5 +1,22 @@
+import QRCode from 'qrcode';
 import type { ContributionDay, DataVizLayer, LanguageShare } from '@/types/recap';
 import { drawDeterministicBarcode } from './text';
+
+const qrMatrixCache = new Map<string, { size: number; data: Uint8Array }>();
+
+function getQrMatrix(text: string): { size: number; data: Uint8Array } | null {
+  const safe = text.trim() || 'https://github.com';
+  const cached = qrMatrixCache.get(safe);
+  if (cached) return cached;
+  try {
+    const qr = QRCode.create(safe, { errorCorrectionLevel: 'M' });
+    const entry = { size: qr.modules.size, data: qr.modules.data };
+    qrMatrixCache.set(safe, entry);
+    return entry;
+  } catch {
+    return null;
+  }
+}
 
 function easeOutCubic(t: number): number {
   const c = Math.max(0, Math.min(1, t));
@@ -343,13 +360,57 @@ export function drawDataVizLayer(
     }
 
     case 'barcode-graphic': {
-      const code = String(layer.payload.code ?? '2026-MYRECAPS');
-      drawDeterministicBarcode(ctx, code, 0, 0, w, h * 0.78, layer.primaryColor, layer.surfaceColor);
-      ctx.fillStyle = layer.textColor;
-      ctx.font = `600 ${Math.round(14 * scale)}px "Martian Mono", monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(code, w / 2, h);
+      const mode = String(layer.payload.mode ?? 'barcode');
+      const url = String(layer.payload.url ?? 'https://github.com');
+      const code = String(layer.payload.code ?? url.replace(/^https?:\/\//i, ''));
+
+      if (mode === 'qr') {
+        // Real scannable ISO QR code centered inside bounding box with crisp quiet zone!
+        const matrix = getQrMatrix(url);
+        const labelReserve = code ? Math.max(14, 18 * scale) : 0;
+        const qrBoxSize = Math.max(24, Math.min(w, h - labelReserve));
+        const ox = (w - qrBoxSize) / 2;
+        const oy = Math.max(0, (h - labelReserve - qrBoxSize) / 2);
+
+        // Clean high-contrast quiet-zone plate so every phone camera scans effortlessly
+        ctx.fillStyle = layer.surfaceColor || '#FFFFFF';
+        ctx.fillRect(ox, oy, qrBoxSize, qrBoxSize);
+
+        if (matrix) {
+          const quiet = 2;
+          const totalModules = matrix.size + quiet * 2;
+          const cell = qrBoxSize / totalModules;
+          ctx.fillStyle = layer.primaryColor || '#121211';
+          for (let r = 0; r < matrix.size; r++) {
+            for (let c = 0; c < matrix.size; c++) {
+              if (matrix.data[r * matrix.size + c]) {
+                ctx.fillRect(
+                  ox + (c + quiet) * cell,
+                  oy + (r + quiet) * cell,
+                  Math.ceil(cell),
+                  Math.ceil(cell)
+                );
+              }
+            }
+          }
+        }
+
+        if (code) {
+          ctx.fillStyle = layer.textColor;
+          ctx.font = `600 ${Math.round(13 * scale)}px "Martian Mono", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(code.slice(0, 26), w / 2, h, w);
+        }
+      } else {
+        // Editorial barcode seeded deterministically from the target URL / code
+        drawDeterministicBarcode(ctx, url || code, 0, 0, w, h * 0.78, layer.primaryColor, layer.surfaceColor);
+        ctx.fillStyle = layer.textColor;
+        ctx.font = `600 ${Math.round(14 * scale)}px "Martian Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(code.slice(0, 26), w / 2, h, w);
+      }
       break;
     }
 
