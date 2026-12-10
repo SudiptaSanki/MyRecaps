@@ -1,22 +1,36 @@
-# My Recaps — 2026 Developer Year in Review Studio
+# My Recaps
 
-A 100% client-side, Y2K-inspired web application that turns your 2026 GitHub activity into original, customizable recap cards and smooth animated videos ready for LinkedIn, Instagram, X, and YouTube.
+Browser-side creator for 2026 developer and creator year-in-review cards and animated videos. Pulls public GitHub activity or reads local LinkedIn and X analytics exports directly in the browser, with no backend and no server uploads.
 
-## Highlights
-- **10 Distinct Y2K Templates**: CRT Phosphor Terminal, Laminated Club Pass, Chrome & Label-Maker Tape, Burned CD-R Mixtape, Retro Desktop OS, Underground Tech Magazine Cover, Flip-Phone LCD, Early-Web Personal Zine, Y2K Zine Quiz, and Thermal Print Receipt.
-- **WYSIWYG Unified Canvas Engine**: A single Canvas 2D renderer powers the homepage showcase, interactive drag-and-resize Card Customization Studio, PNG/ZIP exports, and every exported video frame — ensuring preview and output match 1:1.
-- **Three Ways to Start**: Connect your GitHub username or profile URL, pick any default template immediately, or edit every heading, subheading, background display name, image, sticker, and texture yourself.
-- **Zero-Lag Offline Video Export**: Frame-by-frame WebCodecs encoding (via Mediabunny) with preloaded fonts, decoded images, warmed renderer caches, and pre-mixed Web Audio soundtracks so frame 0 is as smooth as the rest of the video.
-- **100% Static & Private**: Zero backend required. Deploys directly on Vercel; all user uploads and exported files stay in your browser.
+## Running locally
 
-## Development
+Requires Node.js 18+.
+
 ```bash
+git clone https://github.com/SudiptaSanki/MyRecaps.git
+cd MyRecaps
 npm install
 npm run dev
 ```
 
-## Build & Test
+Run tests and build:
+
 ```bash
 npm test
 npm run build
 ```
+
+## Contributing
+
+Contributions from any developer are welcome. Ideas that fit well:
+
+- New Y2K card packs and templates (`src/lib/templates/`)
+- Improvements to LinkedIn and X local file parsers (`src/lib/social/`)
+- Canvas rendering, typography, or video export fixes (`src/lib/render/`, `src/lib/export/`)
+- Bug fixes, responsive layout tweaks, and tests
+
+To contribute, fork the repo, create a branch for your change, make sure `npm test` and `npm run build` pass, and open a pull request. For larger changes, open an issue first so we can agree on the approach.
+
+## License
+
+Released under the [MIT License](LICENSE).
