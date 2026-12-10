@@ -1,0 +1,942 @@
+import { useRef, useState } from 'react';
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ArrowDown,
+  ArrowUp,
+  Eye,
+  EyeOff,
+  ImagePlus,
+  Layers,
+  Palette,
+  Plus,
+  Sliders,
+  Sparkles,
+  Sticker,
+  Trash2,
+  Type,
+} from 'lucide-react';
+import type {
+  AspectRatio,
+  BackgroundPattern,
+  CardDoc,
+  CardLayer,
+  FontFamilyId,
+  ImageLayer,
+  ImageTreatment,
+  ShapeKind,
+  TextFillStyle,
+  TextLayer,
+} from '@/types/recap';
+import { CARD_FONTS } from '@/lib/render/fonts';
+import { STICKER_CATALOG } from '@/lib/render/stickers';
+import { getTemplateMeta } from '@/lib/templates/catalog';
+import { useProjectStore } from '@/lib/store/projectStore';
+
+type InspectorTab = 'text' | 'template' | 'media' | 'stickers' | 'effects' | 'layers';
+
+interface InspectorPanelProps {
+  card: CardDoc;
+  ratio: AspectRatio;
+  selectedLayerId: string | null;
+  onOpenAiPrompt: () => void;
+  focusTabSignal?: number;
+}
+
+const SWATCHES = [
+  '#121211',
+  '#FFFDF6',
+  '#F2ECE1',
+  '#FF4A12',
+  '#D6FF38',
+  '#29C7D9',
+  '#FF8FCB',
+  '#FFA51F',
+  '#D2122E',
+  '#1D4ED8',
+  '#82D9B4',
+  '#111418',
+];
+
+const PATTERNS: Array<{ id: BackgroundPattern; label: string }> = [
+  { id: 'none', label: 'Solid' },
+  { id: 'grid', label: 'Grid' },
+  { id: 'checker', label: 'Checker' },
+  { id: 'dots', label: 'Halftone Dots' },
+  { id: 'scanlines', label: 'Scanlines' },
+  { id: 'diagonal', label: 'Diagonal' },
+  { id: 'starburst', label: 'Starburst' },
+  { id: 'paper', label: 'Photocopy' },
+];
+
+const TREATMENTS: Array<{ id: ImageTreatment; label: string }> = [
+  { id: 'none', label: 'Original' },
+  { id: 'flash', label: 'Flash Photo' },
+  { id: 'halftone', label: 'Halftone' },
+  { id: 'duotone', label: 'Duotone' },
+  { id: 'pixelate', label: 'Pixelate' },
+  { id: 'grayscale', label: 'B&W Print' },
+];
+
+export function InspectorPanel({
+  card,
+  selectedLayerId,
+  onOpenAiPrompt,
+}: InspectorPanelProps) {
+  const [tab, setTab] = useState<InspectorTab>('text');
+  const bgFileRef = useRef<HTMLInputElement | null>(null);
+  const pngFileRef = useRef<HTMLInputElement | null>(null);
+  const replaceImgRef = useRef<HTMLInputElement | null>(null);
+
+  const setSelectedLayerId = useProjectStore((s) => s.setSelectedLayerId);
+  const updateCardBackground = useProjectStore((s) => s.updateCardBackground);
+  const updateCardEffects = useProjectStore((s) => s.updateCardEffects);
+  const applyTemplateOption = useProjectStore((s) => s.applyTemplateOption);
+  const updateLayer = useProjectStore((s) => s.updateLayer);
+  const addTextLayer = useProjectStore((s) => s.addTextLayer);
+  const addStickerLayer = useProjectStore((s) => s.addStickerLayer);
+  const addShapeLayer = useProjectStore((s) => s.addShapeLayer);
+  const addImageLayer = useProjectStore((s) => s.addImageLayer);
+  const deleteLayer = useProjectStore((s) => s.deleteLayer);
+  const reorderLayer = useProjectStore((s) => s.reorderLayer);
+
+  const templateMeta = getTemplateMeta(card.templateId);
+  const selectedLayer: CardLayer | undefined = card.layers.find((l) => l.id === selectedLayerId);
+  const textLayers = card.layers.filter((l): l is TextLayer => l.type === 'text');
+  const imageLayers = card.layers.filter((l): l is ImageLayer => l.type === 'image');
+
+  const readFileAsDataUrl = (file: File, onLoaded: (url: string) => void) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') onLoaded(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const tabs: Array<{ id: InspectorTab; label: string; icon: typeof Type }> = [
+    { id: 'text', label: 'Text', icon: Type },
+    { id: 'template', label: 'Style', icon: Palette },
+    { id: 'media', label: 'Images', icon: ImagePlus },
+    { id: 'stickers', label: 'Stickers', icon: Sticker },
+    { id: 'effects', label: 'Effects', icon: Sliders },
+    { id: 'layers', label: 'Layers', icon: Layers },
+  ];
+
+  return (
+    <div className="flex flex-col h-full bg-[#F1EEE7] text-[#121211]">
+      {/* Tab Strip */}
+      <div className="grid grid-cols-6 border-b border-[rgba(18,18,17,0.14)] bg-[#E6E2D9] shrink-0">
+        {tabs.map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`py-2.5 px-1 flex flex-col items-center gap-1 text-[11px] font-medium border-b-2 transition-colors ${
+                active
+                  ? 'border-[#FF4A12] text-[#121211] bg-[#F1EEE7]'
+                  : 'border-transparent text-[#4B4944] hover:text-[#121211]'
+              }`}
+            >
+              <Icon size={15} strokeWidth={1.65} />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Inspector Body */}
+      <div className="flex-1 overflow-y-auto studio-scroll p-4 space-y-5">
+        {/* TEXT & COPY TAB */}
+        {tab === 'text' && (
+          <div className="space-y-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-[14px] font-semibold">Headings &amp; text layers</h3>
+                <p className="text-[12px] text-[#4B4944]">
+                  Edit every heading, subheading, stat, or background display word.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => addTextLayer(card.id)}
+                className="btn-secondary h-8 px-2.5 text-[12px] inline-flex items-center gap-1 shrink-0"
+              >
+                <Plus size={13} />
+                Add text
+              </button>
+            </div>
+
+            {/* Quick-edit list of every text layer on the card */}
+            <div className="space-y-2.5">
+              {textLayers.map((tl) => {
+                const isSel = tl.id === selectedLayerId;
+                return (
+                  <div
+                    key={tl.id}
+                    onClick={() => setSelectedLayerId(tl.id)}
+                    className={`p-2.5 rounded-[6px] border transition-colors cursor-pointer ${
+                      isSel
+                        ? 'bg-white border-[#FF4A12]'
+                        : 'bg-[#E6E2D9]/60 border-[rgba(18,18,17,0.12)] hover:border-[rgba(18,18,17,0.3)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-mono-ui font-semibold text-[#4B4944]">
+                        {tl.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateLayer(card.id, tl.id, { visible: !tl.visible });
+                        }}
+                        aria-label={tl.visible ? 'Hide layer' : 'Show layer'}
+                        className="text-[#4B4944] hover:text-[#121211]"
+                      >
+                        {tl.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                      </button>
+                    </div>
+                    <textarea
+                      rows={tl.content.includes('\n') || tl.content.length > 36 ? 2 : 1}
+                      value={tl.content}
+                      onChange={(e) =>
+                        updateLayer(card.id, tl.id, {
+                          content: e.target.value,
+                          animateNumber: undefined,
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 bg-white border border-[rgba(18,18,17,0.18)] rounded-[4px] text-[13px] resize-none"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Detailed Typography Controls for Selected Text Layer */}
+            {selectedLayer && selectedLayer.type === 'text' && (
+              <div className="border-t border-[rgba(18,18,17,0.14)] pt-4 space-y-3.5">
+                <div className="text-[12px] font-mono-ui font-semibold text-[#4B4944]">
+                  Typography — {selectedLayer.name}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[12px] font-medium block">Font family</label>
+                  <select
+                    value={selectedLayer.fontFamily}
+                    onChange={(e) =>
+                      updateLayer(card.id, selectedLayer.id, {
+                        fontFamily: e.target.value as FontFamilyId,
+                      })
+                    }
+                    className="w-full h-9 px-2.5 bg-white border border-[rgba(18,18,17,0.22)] rounded-[6px] text-[13px]"
+                  >
+                    {CARD_FONTS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label} ({f.category})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[12px] font-medium flex justify-between">
+                      <span>Size</span>
+                      <span className="font-mono-ui">{Math.round(selectedLayer.fontSize)}px</span>
+                    </label>
+                    <input
+                      type="range"
+                      min={14}
+                      max={240}
+                      value={selectedLayer.fontSize}
+                      onChange={(e) =>
+                        updateLayer(card.id, selectedLayer.id, { fontSize: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#FF4A12]"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[12px] font-medium flex justify-between">
+                      <span>Opacity</span>
+                      <span className="font-mono-ui">{Math.round(selectedLayer.opacity * 100)}%</span>
+                    </label>
+                    <input
+                      type="range"
+                      min={5}
+                      max={100}
+                      value={Math.round(selectedLayer.opacity * 100)}
+                      onChange={(e) =>
+                        updateLayer(card.id, selectedLayer.id, { opacity: Number(e.target.value) / 100 })
+                      }
+                      className="w-full accent-[#FF4A12]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[12px] font-medium block">Style</label>
+                    <select
+                      value={selectedLayer.fillStyle}
+                      onChange={(e) =>
+                        updateLayer(card.id, selectedLayer.id, {
+                          fillStyle: e.target.value as TextFillStyle,
+                        })
+                      }
+                      className="w-full h-9 px-2 bg-white border border-[rgba(18,18,17,0.22)] rounded-[6px] text-[12px]"
+                    >
+                      <option value="solid">Solid ink</option>
+                      <option value="chrome">Y2K Chrome</option>
+                      <option value="extrude">3D Extrude</option>
+                      <option value="outline">Outline stroke</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[12px] font-medium block">Alignment</label>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['left', 'center', 'right'] as const).map((al) => {
+                        const Icon = al === 'left' ? AlignLeft : al === 'center' ? AlignCenter : AlignRight;
+                        return (
+                          <button
+                            key={al}
+                            type="button"
+                            onClick={() => updateLayer(card.id, selectedLayer.id, { align: al })}
+                            className={`h-9 flex items-center justify-center rounded-[5px] border ${
+                              selectedLayer.align === al
+                                ? 'bg-[#121211] text-[#F1EEE7] border-[#121211]'
+                                : 'bg-white border-[rgba(18,18,17,0.2)]'
+                            }`}
+                          >
+                            <Icon size={14} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-medium flex items-center justify-between">
+                    <span>Text color</span>
+                    <input
+                      type="color"
+                      value={selectedLayer.color}
+                      onChange={(e) => updateLayer(card.id, selectedLayer.id, { color: e.target.value })}
+                      className="w-7 h-6 cursor-pointer border-0 bg-transparent"
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SWATCHES.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => updateLayer(card.id, selectedLayer.id, { color: hex })}
+                        className="w-6 h-6 rounded-[4px] border border-[rgba(18,18,17,0.25)]"
+                        style={{ backgroundColor: hex }}
+                        aria-label={`Text color ${hex}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[12px] font-medium flex justify-between">
+                    <span>Rotation</span>
+                    <span className="font-mono-ui">{selectedLayer.rotation}°</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={-45}
+                    max={45}
+                    value={selectedLayer.rotation}
+                    onChange={(e) =>
+                      updateLayer(card.id, selectedLayer.id, { rotation: Number(e.target.value) })
+                    }
+                    className="w-full accent-[#FF4A12]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TEMPLATE & BACKGROUND STYLE TAB */}
+        {tab === 'template' && (
+          <div className="space-y-5">
+            {/* Template-Specific Custom Controls */}
+            {templateMeta.options.length > 0 && (
+              <div className="space-y-3 pb-4 border-b border-[rgba(18,18,17,0.14)]">
+                <div className="text-[13px] font-semibold">
+                  {templateMeta.artDirection} options
+                </div>
+                {templateMeta.options.map((opt) => (
+                  <div key={opt.key} className="space-y-2">
+                    <label className="text-[12px] font-medium block text-[#4B4944]">{opt.label}</label>
+                    {opt.type === 'color-preset' && opt.presets && (
+                      <div className="grid grid-cols-2 gap-2">
+                        {opt.presets.map((p) => {
+                          const active = card.templateOptions[opt.key] === p.value;
+                          return (
+                            <button
+                              key={p.value}
+                              type="button"
+                              onClick={() => applyTemplateOption(card.id, opt.key, p.value)}
+                              className={`h-9 px-2.5 rounded-[6px] border text-[12px] flex items-center gap-2 ${
+                                active
+                                  ? 'border-[#121211] bg-white font-semibold'
+                                  : 'border-[rgba(18,18,17,0.16)] bg-[#E6E2D9]/60'
+                              }`}
+                            >
+                              <span
+                                className="w-4 h-4 rounded-[3px] border border-[rgba(18,18,17,0.2)] shrink-0"
+                                style={{ backgroundColor: p.value }}
+                              />
+                              <span className="truncate">{p.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Background Color */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[13px] font-semibold">Background color</label>
+                <input
+                  type="color"
+                  value={card.background.color}
+                  onChange={(e) => updateCardBackground(card.id, { color: e.target.value })}
+                  className="w-8 h-7 cursor-pointer border-0 bg-transparent"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {SWATCHES.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => updateCardBackground(card.id, { color: hex })}
+                    className={`w-7 h-7 rounded-[4px] border ${
+                      card.background.color.toLowerCase() === hex.toLowerCase()
+                        ? 'border-2 border-[#FF4A12]'
+                        : 'border-[rgba(18,18,17,0.25)]'
+                    }`}
+                    style={{ backgroundColor: hex }}
+                    aria-label={`Background ${hex}`}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Background Pattern */}
+            <div className="space-y-2">
+              <label className="text-[13px] font-semibold block">Graphic backdrop pattern</label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {PATTERNS.map((pat) => (
+                  <button
+                    key={pat.id}
+                    type="button"
+                    onClick={() => updateCardBackground(card.id, { pattern: pat.id })}
+                    className={`h-9 px-2.5 text-[12px] rounded-[6px] border text-left ${
+                      card.background.pattern === pat.id
+                        ? 'bg-[#121211] text-[#F1EEE7] border-[#121211]'
+                        : 'bg-white border-[rgba(18,18,17,0.18)]'
+                    }`}
+                  >
+                    {pat.label}
+                  </button>
+                ))}
+              </div>
+              <div className="pt-1 space-y-1">
+                <label className="text-[12px] flex justify-between text-[#4B4944]">
+                  <span>Pattern strength</span>
+                  <span className="font-mono-ui">{Math.round(card.background.patternOpacity * 100)}%</span>
+                </label>
+                <input
+                  type="range"
+                  min={0}
+                  max={50}
+                  value={Math.round(card.background.patternOpacity * 100)}
+                  onChange={(e) =>
+                    updateCardBackground(card.id, { patternOpacity: Number(e.target.value) / 100 })
+                  }
+                  className="w-full accent-[#FF4A12]"
+                />
+              </div>
+            </div>
+
+            {/* AI Image Prompt Assistance Button */}
+            <div className="pt-4 border-t border-[rgba(18,18,17,0.14)] space-y-2">
+              <div className="text-[13px] font-semibold">Custom artwork helper</div>
+              <p className="text-[12px] text-[#4B4944]">
+                Copy a tailored style &amp; composition prompt for external image generators.
+              </p>
+              <button
+                type="button"
+                onClick={onOpenAiPrompt}
+                className="btn-secondary w-full h-10 text-[13px] inline-flex items-center justify-center gap-2"
+              >
+                <Sparkles size={14} />
+                Get an AI image prompt
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* IMAGES & TRANSPARENT PNG TAB */}
+        {tab === 'media' && (
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <h3 className="text-[13px] font-semibold">Upload transparent PNG or photo</h3>
+              <p className="text-[12px] text-[#4B4944]">
+                Add cutouts, logos, characters, or photos directly onto the card. Files stay locally in your browser.
+              </p>
+              <input
+                ref={pngFileRef}
+                type="file"
+                accept="image/png,image/webp,image/jpeg"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) readFileAsDataUrl(f, (url) => addImageLayer(card.id, url, f.name.slice(0, 18)));
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => pngFileRef.current?.click()}
+                className="btn-primary w-full h-10 text-[13px] inline-flex items-center justify-center gap-2"
+              >
+                <ImagePlus size={15} />
+                Upload PNG / cutout layer
+              </button>
+            </div>
+
+            <div className="space-y-2 pt-4 border-t border-[rgba(18,18,17,0.14)]">
+              <h3 className="text-[13px] font-semibold">Custom background image</h3>
+              <input
+                ref={bgFileRef}
+                type="file"
+                accept="image/png,image/webp,image/jpeg"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    readFileAsDataUrl(f, (url) =>
+                      updateCardBackground(card.id, { imageUrl: url, imageOpacity: 0.55 })
+                    );
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => bgFileRef.current?.click()}
+                  className="btn-secondary flex-1 h-9 text-[12px]"
+                >
+                  {card.background.imageUrl ? 'Replace background' : 'Upload background'}
+                </button>
+                {card.background.imageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => updateCardBackground(card.id, { imageUrl: null })}
+                    className="btn-secondary h-9 px-3 text-[12px]"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+
+              {card.background.imageUrl && (
+                <div className="space-y-2.5 pt-2">
+                  <div className="space-y-1">
+                    <label className="text-[12px] flex justify-between">
+                      <span>Background photo opacity</span>
+                      <span className="font-mono-ui">{Math.round(card.background.imageOpacity * 100)}%</span>
+                    </label>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      value={Math.round(card.background.imageOpacity * 100)}
+                      onChange={(e) =>
+                        updateCardBackground(card.id, { imageOpacity: Number(e.target.value) / 100 })
+                      }
+                      className="w-full accent-[#FF4A12]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[12px] block">Background treatment</label>
+                    <select
+                      value={card.background.imageTreatment}
+                      onChange={(e) =>
+                        updateCardBackground(card.id, {
+                          imageTreatment: e.target.value as ImageTreatment,
+                        })
+                      }
+                      className="w-full h-9 px-2 bg-white border border-[rgba(18,18,17,0.2)] rounded-[6px] text-[12px]"
+                    >
+                      {TREATMENTS.map((tr) => (
+                        <option key={tr.id} value={tr.id}>
+                          {tr.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Active Image Layers Controls */}
+            {imageLayers.length > 0 && (
+              <div className="space-y-3 pt-4 border-t border-[rgba(18,18,17,0.14)]">
+                <div className="text-[13px] font-semibold">Card image layers</div>
+                <input
+                  ref={replaceImgRef}
+                  type="file"
+                  accept="image/png,image/webp,image/jpeg"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    const targetId = selectedLayer?.type === 'image' ? selectedLayer.id : imageLayers[0].id;
+                    if (f && targetId) {
+                      readFileAsDataUrl(f, (url) => updateLayer(card.id, targetId, { src: url }));
+                    }
+                    e.target.value = '';
+                  }}
+                />
+                {imageLayers.map((il) => (
+                  <div
+                    key={il.id}
+                    onClick={() => setSelectedLayerId(il.id)}
+                    className={`p-3 rounded-[6px] border space-y-2.5 cursor-pointer ${
+                      selectedLayerId === il.id
+                        ? 'bg-white border-[#FF4A12]'
+                        : 'bg-[#E6E2D9]/60 border-[rgba(18,18,17,0.14)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12px] font-semibold">{il.name}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedLayerId(il.id);
+                          replaceImgRef.current?.click();
+                        }}
+                        className="text-[11px] font-mono-ui underline"
+                      >
+                        Replace image
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] text-[#4B4944] block mb-1">Treatment</label>
+                        <select
+                          value={il.treatment}
+                          onChange={(e) =>
+                            updateLayer(card.id, il.id, { treatment: e.target.value as ImageTreatment })
+                          }
+                          className="w-full h-8 px-1.5 bg-white border border-[rgba(18,18,17,0.2)] rounded-[4px] text-[12px]"
+                        >
+                          {TREATMENTS.map((tr) => (
+                            <option key={tr.id} value={tr.id}>
+                              {tr.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[11px] text-[#4B4944] block mb-1">Frame shape</label>
+                        <select
+                          value={il.clipShape ?? 'rect'}
+                          onChange={(e) =>
+                            updateLayer(card.id, il.id, {
+                              clipShape: e.target.value as ImageLayer['clipShape'],
+                            })
+                          }
+                          className="w-full h-8 px-1.5 bg-white border border-[rgba(18,18,17,0.2)] rounded-[4px] text-[12px]"
+                        >
+                          <option value="rect">Square print</option>
+                          <option value="circle">Circle</option>
+                          <option value="arch">Arch</option>
+                          <option value="blob">Cutout blob</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] flex justify-between text-[#4B4944]">
+                        <span>Opacity</span>
+                        <span className="font-mono-ui">{Math.round(il.opacity * 100)}%</span>
+                      </label>
+                      <input
+                        type="range"
+                        min={10}
+                        max={100}
+                        value={Math.round(il.opacity * 100)}
+                        onChange={(e) =>
+                          updateLayer(card.id, il.id, { opacity: Number(e.target.value) / 100 })
+                        }
+                        className="w-full accent-[#FF4A12]"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <p className="text-[11px] text-[#78746C] leading-relaxed">
+              You are responsible for holding rights to any images you upload. All uploaded images stay inside your browser.
+            </p>
+          </div>
+        )}
+
+        {/* STICKERS & SHAPES TAB */}
+        {tab === 'stickers' && (
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <h3 className="text-[13px] font-semibold">Y2K vector stickers</h3>
+              <p className="text-[12px] text-[#4B4944]">Click any sticker to place it on your card, then drag or resize.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {STICKER_CATALOG.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => addStickerLayer(card.id, st.id)}
+                    className="h-10 px-2.5 bg-white hover:bg-[#E6E2D9] border border-[rgba(18,18,17,0.18)] rounded-[6px] text-[12px] flex items-center gap-2 text-left transition-colors"
+                  >
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-[#121211] shrink-0"
+                      style={{ backgroundColor: st.defaultColor }}
+                    />
+                    <span className="truncate">{st.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-4 border-t border-[rgba(18,18,17,0.14)]">
+              <h3 className="text-[13px] font-semibold">Graphic shapes</h3>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ['rect', 'Box'],
+                    ['circle', 'Circle'],
+                    ['pill', 'Pill'],
+                    ['line', 'Rule'],
+                    ['checker-strip', 'Checker'],
+                    ['tape-strip', 'Tape'],
+                  ] as Array<[ShapeKind, string]>
+                ).map(([kind, label]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => addShapeLayer(card.id, kind)}
+                    className="h-9 bg-white hover:bg-[#E6E2D9] border border-[rgba(18,18,17,0.18)] rounded-[6px] text-[12px]"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Selected Sticker / Shape Color Controls */}
+            {selectedLayer && (selectedLayer.type === 'sticker' || selectedLayer.type === 'shape') && (
+              <div className="pt-4 border-t border-[rgba(18,18,17,0.14)] space-y-3">
+                <div className="text-[12px] font-mono-ui font-semibold text-[#4B4944]">
+                  Selected — {selectedLayer.name}
+                </div>
+                {selectedLayer.type === 'sticker' && (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <label className="text-[12px]">Primary color</label>
+                      <input
+                        type="color"
+                        value={selectedLayer.color}
+                        onChange={(e) => updateLayer(card.id, selectedLayer.id, { color: e.target.value })}
+                      />
+                    </div>
+                    {selectedLayer.labelText !== undefined && (
+                      <div className="space-y-1">
+                        <label className="text-[12px] block">Sticker label text</label>
+                        <input
+                          type="text"
+                          value={selectedLayer.labelText}
+                          onChange={(e) =>
+                            updateLayer(card.id, selectedLayer.id, { labelText: e.target.value })
+                          }
+                          className="w-full h-9 px-2.5 bg-white border border-[rgba(18,18,17,0.2)] rounded-[6px] text-[12px] font-mono-ui"
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+                {selectedLayer.type === 'shape' && (
+                  <div className="flex items-center justify-between">
+                    <label className="text-[12px]">Fill color</label>
+                    <input
+                      type="color"
+                      value={selectedLayer.fillColor}
+                      onChange={(e) => updateLayer(card.id, selectedLayer.id, { fillColor: e.target.value })}
+                    />
+                  </div>
+                )}
+                <div className="space-y-1">
+                  <label className="text-[12px] flex justify-between">
+                    <span>Rotation</span>
+                    <span className="font-mono-ui">{selectedLayer.rotation}°</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={-180}
+                    max={180}
+                    value={selectedLayer.rotation}
+                    onChange={(e) =>
+                      updateLayer(card.id, selectedLayer.id, { rotation: Number(e.target.value) })
+                    }
+                    className="w-full accent-[#FF4A12]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* VISUAL EFFECTS TAB */}
+        {tab === 'effects' && (
+          <div className="space-y-4">
+            <h3 className="text-[13px] font-semibold">Print &amp; analog texture overlays</h3>
+
+            {(
+              [
+                ['grain', '35mm Film grain', card.effects.grain],
+                ['halftone', 'Halftone screen', card.effects.halftone],
+                ['scanlines', 'CRT scanlines', card.effects.scanlines],
+                ['vignette', 'Flash vignette', card.effects.vignette],
+                ['chromaticShift', 'Print registration', card.effects.chromaticShift],
+              ] as const
+            ).map(([key, label, val]) => (
+              <div key={key} className="space-y-1">
+                <label className="text-[12px] flex justify-between">
+                  <span>{label}</span>
+                  <span className="font-mono-ui">{Math.round(val * 100)}%</span>
+                </label>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(val * 100)}
+                  onChange={(e) =>
+                    updateCardEffects(card.id, { [key]: Number(e.target.value) / 100 })
+                  }
+                  className="w-full accent-[#FF4A12]"
+                />
+              </div>
+            ))}
+
+            <div className="pt-3 border-t border-[rgba(18,18,17,0.14)] flex items-center justify-between">
+              <label className="text-[13px] font-medium flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={card.effects.frameBorder}
+                  onChange={(e) => updateCardEffects(card.id, { frameBorder: e.target.checked })}
+                  className="w-4 h-4 accent-[#FF4A12]"
+                />
+                Editorial frame border
+              </label>
+              {card.effects.frameBorder && (
+                <input
+                  type="color"
+                  value={card.effects.frameBorderColor}
+                  onChange={(e) => updateCardEffects(card.id, { frameBorderColor: e.target.value })}
+                />
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* LAYERS TAB */}
+        {tab === 'layers' && (
+          <div className="space-y-2">
+            <h3 className="text-[13px] font-semibold mb-2">Layer order (top to bottom)</h3>
+            {[...card.layers].reverse().map((layer) => {
+              const isSel = layer.id === selectedLayerId;
+              return (
+                <div
+                  key={layer.id}
+                  onClick={() => setSelectedLayerId(layer.id)}
+                  className={`px-2.5 py-2 rounded-[6px] border flex items-center justify-between gap-2 cursor-pointer ${
+                    isSel ? 'bg-white border-[#FF4A12]' : 'bg-[#E6E2D9]/60 border-[rgba(18,18,17,0.12)]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-medium truncate">{layer.name}</div>
+                    <div className="text-[10px] font-mono-ui text-[#78746C] uppercase">{layer.type}</div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        reorderLayer(card.id, layer.id, 'up');
+                      }}
+                      aria-label="Bring forward"
+                      className="w-7 h-7 flex items-center justify-center rounded hover:bg-[#DAD5CA]"
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        reorderLayer(card.id, layer.id, 'down');
+                      }}
+                      aria-label="Send backward"
+                      className="w-7 h-7 flex items-center justify-center rounded hover:bg-[#DAD5CA]"
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        updateLayer(card.id, layer.id, { visible: !layer.visible });
+                      }}
+                      aria-label={layer.visible ? 'Hide' : 'Show'}
+                      className="w-7 h-7 flex items-center justify-center rounded hover:bg-[#DAD5CA]"
+                    >
+                      {layer.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteLayer(card.id, layer.id);
+                      }}
+                      aria-label="Delete layer"
+                      className="w-7 h-7 flex items-center justify-center rounded hover:bg-[#FEE2E2] text-[#B91C1C]"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

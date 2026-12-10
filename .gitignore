@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Local reference inspiration images (never commit or ship)
+_reference/
+
+# Logs & OS files
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+
+# Editor & test artifacts
+.vscode/
+.idea/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.local

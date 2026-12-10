@@ -1,0 +1,575 @@
+import { create } from 'zustand';
+import { temporal } from 'zundo';
+import { del, get, set } from 'idb-keyval';
+import type {
+  AspectRatio,
+  CardBackground,
+  CardDoc,
+  CardEffects,
+  CardLayer,
+  GitHubRecapData,
+  ShapeKind,
+  StickerId,
+  TemplateId,
+  TransitionStyle,
+  VideoProjectConfig,
+  VideoScene,
+} from '@/types/recap';
+import { generateRecapCards } from '@/lib/recap/generator';
+import { getTemplateMeta } from '@/lib/templates/catalog';
+import { SAMPLE_RECAP_DATA } from '@/lib/templates/sampleData';
+import { STICKER_CATALOG } from '@/lib/render/stickers';
+
+const STORAGE_KEY = 'myrecaps-2026-project-v1';
+
+function buildDefaultVideoConfig(cards: CardDoc[], username: string): VideoProjectConfig {
+  const transitions: TransitionStyle[] = [
+    'slide-left',
+    'zoom-in',
+    'crossfade',
+    'scan-wipe',
+    'slide-left',
+    'flash-cut',
+    'crossfade',
+  ];
+
+  const scenes: VideoScene[] = cards.map((card, i) => ({
+    id: `scene-${card.id}`,
+    cardId: card.id,
+    enabled: true,
+    durationSec: 3.5,
+    animationStyle: card.animationStyle,
+    transitionIn: i === 0 ? 'crossfade' : transitions[i % transitions.length],
+  }));
+
+  return {
+    fps: 30,
+    intro: {
+      enabled: true,
+      headline: `@${username}`,
+      subline: '2026 DEVELOPER RECAP',
+      bgColor: '#121211',
+      inkColor: '#F1EEE7',
+      accentColor: '#D6FF38',
+      durationSec: 2.2,
+    },
+    outro: {
+      enabled: true,
+      headline: 'SEE YOU IN 2027',
+      subline: `github.com/${username} · myrecaps`,
+      bgColor: '#121211',
+      inkColor: '#F1EEE7',
+      accentColor: '#FF4A12',
+      durationSec: 2.4,
+    },
+    scenes,
+    audio: {
+      trackId: 'dialup-breakbeat',
+      customFileName: null,
+      volume: 0.72,
+      muted: false,
+      fadeInSec: 0.6,
+      fadeOutSec: 1.2,
+    },
+  };
+}
+
+interface PersistedSnapshot {
+  recapData: GitHubRecapData | null;
+  cards: CardDoc[];
+  activeCardId: string;
+  aspectRatio: AspectRatio;
+  video: VideoProjectConfig;
+}
+
+export interface ProjectState {
+  hydrated: boolean;
+  recapData: GitHubRecapData | null;
+  cards: CardDoc[];
+  activeCardId: string;
+  selectedLayerId: string | null;
+  aspectRatio: AspectRatio;
+  video: VideoProjectConfig;
+  customAudioBuffer: AudioBuffer | null;
+
+  hydrateFromStorage: () => Promise<void>;
+  clearLocalData: () => Promise<void>;
+
+  loadFromGitHub: (data: GitHubRecapData) => void;
+  startFromTemplate: (templateId: TemplateId) => void;
+  startSampleDeck: () => void;
+
+  setAspectRatio: (ratio: AspectRatio) => void;
+  setActiveCardId: (cardId: string) => void;
+  setSelectedLayerId: (layerId: string | null) => void;
+
+  addTemplateCard: (templateId: TemplateId) => void;
+  removeCard: (cardId: string) => void;
+  resetActiveCard: () => void;
+
+  updateCardBackground: (cardId: string, patch: Partial<CardBackground>) => void;
+  updateCardEffects: (cardId: string, patch: Partial<CardEffects>) => void;
+  applyTemplateOption: (cardId: string, key: string, value: string | boolean) => void;
+
+  updateLayer: (cardId: string, layerId: string, patch: Partial<CardLayer>) => void;
+  updateLayerPositionForRatio: (
+    cardId: string,
+    layerId: string,
+    box: { x: number; y: number; w: number; h: number }
+  ) => void;
+  addTextLayer: (cardId: string, initialText?: string) => void;
+  addStickerLayer: (cardId: string, stickerId: StickerId) => void;
+  addShapeLayer: (cardId: string, shapeKind: ShapeKind) => void;
+  addImageLayer: (cardId: string, dataUrl: string, name?: string) => void;
+  deleteLayer: (cardId: string, layerId: string) => void;
+  reorderLayer: (cardId: string, layerId: string, direction: 'up' | 'down') => void;
+
+  updateVideoConfig: (patch: Partial<VideoProjectConfig>) => void;
+  updateVideoScene: (sceneId: string, patch: Partial<VideoScene>) => void;
+  reorderVideoScenes: (fromIndex: number, toIndex: number) => void;
+  setCustomAudio: (fileName: string | null, buffer: AudioBuffer | null) => void;
+}
+
+const initialCards = generateRecapCards(SAMPLE_RECAP_DATA);
+const initialVideo = buildDefaultVideoConfig(initialCards, SAMPLE_RECAP_DATA.profile.username);
+
+let saveTimer: number | null = null;
+function schedulePersist(state: ProjectState): void {
+  if (typeof window === 'undefined') return;
+  if (saveTimer !== null) window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    const snapshot: PersistedSnapshot = {
+      recapData: state.recapData,
+      cards: state.cards,
+      activeCardId: state.activeCardId,
+      aspectRatio: state.aspectRatio,
+      video: state.video,
+    };
+    set(STORAGE_KEY, snapshot).catch(() => undefined);
+  }, 450);
+}
+
+export const useProjectStore = create<ProjectState>()(
+  temporal(
+    (setState, getState) => ({
+      hydrated: false,
+      recapData: SAMPLE_RECAP_DATA,
+      cards: initialCards,
+      activeCardId: initialCards[0]?.id ?? '',
+      selectedLayerId: null,
+      aspectRatio: '4:5',
+      video: initialVideo,
+      customAudioBuffer: null,
+
+      hydrateFromStorage: async () => {
+        try {
+          const saved = (await get(STORAGE_KEY)) as PersistedSnapshot | undefined;
+          if (saved && Array.isArray(saved.cards) && saved.cards.length > 0) {
+            setState({
+              hydrated: true,
+              recapData: saved.recapData ?? SAMPLE_RECAP_DATA,
+              cards: saved.cards,
+              activeCardId: saved.activeCardId || saved.cards[0].id,
+              aspectRatio: saved.aspectRatio || '4:5',
+              video: saved.video || buildDefaultVideoConfig(saved.cards, saved.recapData?.profile.username ?? 'developer'),
+            });
+            return;
+          }
+        } catch {
+          // ignore storage read error
+        }
+        setState({ hydrated: true });
+      },
+
+      clearLocalData: async () => {
+        await del(STORAGE_KEY).catch(() => undefined);
+        const freshCards = generateRecapCards(SAMPLE_RECAP_DATA);
+        setState({
+          recapData: SAMPLE_RECAP_DATA,
+          cards: freshCards,
+          activeCardId: freshCards[0].id,
+          selectedLayerId: null,
+          aspectRatio: '4:5',
+          video: buildDefaultVideoConfig(freshCards, SAMPLE_RECAP_DATA.profile.username),
+          customAudioBuffer: null,
+        });
+      },
+
+      loadFromGitHub: (data) => {
+        const cards = generateRecapCards(data);
+        const video = buildDefaultVideoConfig(cards, data.profile.username);
+        setState({
+          recapData: data,
+          cards,
+          activeCardId: cards[0]?.id ?? '',
+          selectedLayerId: null,
+          video,
+        });
+        schedulePersist(getState());
+      },
+
+      startFromTemplate: (templateId) => {
+        const currentData = getState().recapData ?? SAMPLE_RECAP_DATA;
+        const primaryCard = getTemplateMeta(templateId).buildCard(currentData);
+        const existingDeck = generateRecapCards(currentData).filter((c) => c.templateId !== templateId);
+        const cards = [primaryCard, ...existingDeck.slice(0, 5)];
+        const video = buildDefaultVideoConfig(cards, currentData.profile.username);
+        setState({
+          recapData: currentData,
+          cards,
+          activeCardId: primaryCard.id,
+          selectedLayerId: null,
+          video,
+        });
+        schedulePersist(getState());
+      },
+
+      startSampleDeck: () => {
+        const cards = generateRecapCards(SAMPLE_RECAP_DATA);
+        const video = buildDefaultVideoConfig(cards, SAMPLE_RECAP_DATA.profile.username);
+        setState({
+          recapData: SAMPLE_RECAP_DATA,
+          cards,
+          activeCardId: cards[0].id,
+          selectedLayerId: null,
+          video,
+        });
+        schedulePersist(getState());
+      },
+
+      setAspectRatio: (aspectRatio) => {
+        setState({ aspectRatio });
+        schedulePersist(getState());
+      },
+
+      setActiveCardId: (activeCardId) => {
+        setState({ activeCardId, selectedLayerId: null });
+      },
+
+      setSelectedLayerId: (selectedLayerId) => {
+        setState({ selectedLayerId });
+      },
+
+      addTemplateCard: (templateId) => {
+        const data = getState().recapData ?? SAMPLE_RECAP_DATA;
+        const base = getTemplateMeta(templateId).buildCard(data);
+        const uniqueId = `${base.id}-${Date.now().toString(36)}`;
+        const newCard: CardDoc = { ...base, id: uniqueId };
+        const newScene: VideoScene = {
+          id: `scene-${uniqueId}`,
+          cardId: uniqueId,
+          enabled: true,
+          durationSec: 3.5,
+          animationStyle: newCard.animationStyle,
+          transitionIn: 'crossfade',
+        };
+        setState((s) => ({
+          cards: [...s.cards, newCard],
+          activeCardId: uniqueId,
+          selectedLayerId: null,
+          video: { ...s.video, scenes: [...s.video.scenes, newScene] },
+        }));
+        schedulePersist(getState());
+      },
+
+      removeCard: (cardId) => {
+        const s = getState();
+        if (s.cards.length <= 1) return;
+        const nextCards = s.cards.filter((c) => c.id !== cardId);
+        const nextScenes = s.video.scenes.filter((sc) => sc.cardId !== cardId);
+        const nextActive = s.activeCardId === cardId ? nextCards[0].id : s.activeCardId;
+        setState({
+          cards: nextCards,
+          activeCardId: nextActive,
+          selectedLayerId: null,
+          video: { ...s.video, scenes: nextScenes },
+        });
+        schedulePersist(getState());
+      },
+
+      resetActiveCard: () => {
+        const s = getState();
+        const active = s.cards.find((c) => c.id === s.activeCardId);
+        if (!active) return;
+        const rebuilt = getTemplateMeta(active.templateId).buildCard(s.recapData ?? SAMPLE_RECAP_DATA);
+        const restored: CardDoc = { ...rebuilt, id: active.id };
+        setState({
+          cards: s.cards.map((c) => (c.id === active.id ? restored : c)),
+          selectedLayerId: null,
+        });
+        schedulePersist(getState());
+      },
+
+      updateCardBackground: (cardId, patch) => {
+        setState((s) => ({
+          cards: s.cards.map((c) =>
+            c.id === cardId ? { ...c, background: { ...c.background, ...patch } } : c
+          ),
+        }));
+        schedulePersist(getState());
+      },
+
+      updateCardEffects: (cardId, patch) => {
+        setState((s) => ({
+          cards: s.cards.map((c) =>
+            c.id === cardId ? { ...c, effects: { ...c.effects, ...patch } } : c
+          ),
+        }));
+        schedulePersist(getState());
+      },
+
+      applyTemplateOption: (cardId, key, value) => {
+        setState((s) => ({
+          cards: s.cards.map((c) => {
+            if (c.id !== cardId) return c;
+            return getTemplateMeta(c.templateId).applyOption(c, key, value);
+          }),
+        }));
+        schedulePersist(getState());
+      },
+
+      updateLayer: (cardId, layerId, patch) => {
+        setState((s) => ({
+          cards: s.cards.map((c) =>
+            c.id === cardId
+              ? {
+                  ...c,
+                  layers: c.layers.map((l) =>
+                    l.id === layerId ? ({ ...l, ...patch } as CardLayer) : l
+                  ),
+                }
+              : c
+          ),
+        }));
+        schedulePersist(getState());
+      },
+
+      updateLayerPositionForRatio: (cardId, layerId, box) => {
+        const ratio = getState().aspectRatio;
+        setState((s) => ({
+          cards: s.cards.map((c) =>
+            c.id === cardId
+              ? {
+                  ...c,
+                  layers: c.layers.map((l) => {
+                    if (l.id !== layerId) return l;
+                    if (ratio === '4:5') {
+                      return { ...l, x: box.x, y: box.y, w: box.w, h: box.h };
+                    }
+                    return {
+                      ...l,
+                      ratioLayouts: {
+                        ...l.ratioLayouts,
+                        [ratio]: {
+                          ...l.ratioLayouts?.[ratio],
+                          x: box.x,
+                          y: box.y,
+                          w: box.w,
+                          h: box.h,
+                        },
+                      },
+                    };
+                  }),
+                }
+              : c
+          ),
+        }));
+        schedulePersist(getState());
+      },
+
+      addTextLayer: (cardId, initialText = 'CUSTOM HEADLINE') => {
+        const id = `txt-${Date.now().toString(36)}`;
+        const card = getState().cards.find((c) => c.id === cardId);
+        const layer: CardLayer = {
+          id,
+          name: 'Custom Text',
+          role: 'custom',
+          type: 'text',
+          visible: true,
+          x: 0.14,
+          y: 0.42,
+          w: 0.72,
+          h: 0.12,
+          rotation: 0,
+          opacity: 1,
+          content: initialText,
+          fontFamily: 'Syne',
+          fontSize: 64,
+          fontWeight: 800,
+          letterSpacing: -0.02,
+          lineHeight: 1.05,
+          align: 'center',
+          color: card?.inkColor ?? '#FFFDF6',
+          fillStyle: 'solid',
+          maxLines: 3,
+        };
+        setState((s) => ({
+          cards: s.cards.map((c) => (c.id === cardId ? { ...c, layers: [...c.layers, layer] } : c)),
+          selectedLayerId: id,
+        }));
+        schedulePersist(getState());
+      },
+
+      addStickerLayer: (cardId, stickerId) => {
+        const meta = STICKER_CATALOG.find((st) => st.id === stickerId) ?? STICKER_CATALOG[0];
+        const id = `stk-${Date.now().toString(36)}`;
+        const layer: CardLayer = {
+          id,
+          name: meta.name,
+          role: 'custom',
+          type: 'sticker',
+          visible: true,
+          x: 0.36,
+          y: 0.36,
+          w: stickerId === 'warning-tape' ? 0.65 : 0.24,
+          h: stickerId === 'warning-tape' ? 0.08 : 0.2,
+          rotation: -6,
+          opacity: 1,
+          stickerId,
+          color: meta.defaultColor,
+          secondaryColor: meta.defaultSecondary,
+          strokeColor: '#121211',
+          labelText: meta.defaultLabel,
+        };
+        setState((s) => ({
+          cards: s.cards.map((c) => (c.id === cardId ? { ...c, layers: [...c.layers, layer] } : c)),
+          selectedLayerId: id,
+        }));
+        schedulePersist(getState());
+      },
+
+      addShapeLayer: (cardId, shapeKind) => {
+        const id = `shp-${Date.now().toString(36)}`;
+        const card = getState().cards.find((c) => c.id === cardId);
+        const layer: CardLayer = {
+          id,
+          name: `Shape (${shapeKind})`,
+          role: 'custom',
+          type: 'shape',
+          visible: true,
+          x: 0.2,
+          y: 0.4,
+          w: shapeKind === 'line' || shapeKind === 'checker-strip' ? 0.7 : 0.34,
+          h: shapeKind === 'line' ? 0.015 : shapeKind === 'checker-strip' ? 0.06 : 0.14,
+          rotation: 0,
+          opacity: 1,
+          shapeKind,
+          fillColor: card?.accentColor ?? '#FF4A12',
+          strokeColor: '#121211',
+          strokeWidth: 3,
+          accentColor: '#121211',
+        };
+        setState((s) => ({
+          cards: s.cards.map((c) => (c.id === cardId ? { ...c, layers: [...c.layers, layer] } : c)),
+          selectedLayerId: id,
+        }));
+        schedulePersist(getState());
+      },
+
+      addImageLayer: (cardId, dataUrl, name = 'Uploaded PNG') => {
+        const id = `img-${Date.now().toString(36)}`;
+        const layer: CardLayer = {
+          id,
+          name,
+          role: 'custom',
+          type: 'image',
+          visible: true,
+          x: 0.24,
+          y: 0.24,
+          w: 0.52,
+          h: 0.42,
+          rotation: 0,
+          opacity: 1,
+          src: dataUrl,
+          fit: 'contain',
+          treatment: 'none',
+          clipShape: 'rect',
+          borderWidth: 0,
+          borderRadius: 0,
+        };
+        setState((s) => ({
+          cards: s.cards.map((c) => (c.id === cardId ? { ...c, layers: [...c.layers, layer] } : c)),
+          selectedLayerId: id,
+        }));
+        schedulePersist(getState());
+      },
+
+      deleteLayer: (cardId, layerId) => {
+        setState((s) => ({
+          cards: s.cards.map((c) =>
+            c.id === cardId ? { ...c, layers: c.layers.filter((l) => l.id !== layerId) } : c
+          ),
+          selectedLayerId: s.selectedLayerId === layerId ? null : s.selectedLayerId,
+        }));
+        schedulePersist(getState());
+      },
+
+      reorderLayer: (cardId, layerId, direction) => {
+        setState((s) => ({
+          cards: s.cards.map((c) => {
+            if (c.id !== cardId) return c;
+            const idx = c.layers.findIndex((l) => l.id === layerId);
+            if (idx === -1) return c;
+            const nextIdx = direction === 'up' ? idx + 1 : idx - 1;
+            if (nextIdx < 0 || nextIdx >= c.layers.length) return c;
+            const copy = [...c.layers];
+            const [item] = copy.splice(idx, 1);
+            copy.splice(nextIdx, 0, item);
+            return { ...c, layers: copy };
+          }),
+        }));
+        schedulePersist(getState());
+      },
+
+      updateVideoConfig: (patch) => {
+        setState((s) => ({ video: { ...s.video, ...patch } }));
+        schedulePersist(getState());
+      },
+
+      updateVideoScene: (sceneId, patch) => {
+        setState((s) => ({
+          video: {
+            ...s.video,
+            scenes: s.video.scenes.map((sc) => (sc.id === sceneId ? { ...sc, ...patch } : sc)),
+          },
+        }));
+        schedulePersist(getState());
+      },
+
+      reorderVideoScenes: (fromIndex, toIndex) => {
+        setState((s) => {
+          const copy = [...s.video.scenes];
+          if (fromIndex < 0 || fromIndex >= copy.length || toIndex < 0 || toIndex >= copy.length) {
+            return s;
+          }
+          const [moved] = copy.splice(fromIndex, 1);
+          copy.splice(toIndex, 0, moved);
+          return { video: { ...s.video, scenes: copy } };
+        });
+        schedulePersist(getState());
+      },
+
+      setCustomAudio: (fileName, buffer) => {
+        setState((s) => ({
+          customAudioBuffer: buffer,
+          video: {
+            ...s.video,
+            audio: {
+              ...s.video.audio,
+              trackId: buffer ? 'custom' : 'dialup-breakbeat',
+              customFileName: fileName,
+            },
+          },
+        }));
+      },
+    }),
+    {
+      limit: 30,
+      partialize: (state) => ({
+        cards: state.cards,
+        aspectRatio: state.aspectRatio,
+        video: state.video,
+      }),
+    }
+  )
+);

@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #f1eee7;
+  --paper-2: #e6e2d9;
+  --paper-3: #dad5ca;
+  --ink: #121211;
+  --ink-2: #4b4944;
+  --ink-3: #78746c;
+  --darkroom: #141413;
+  --darkroom-2: #1e1e1c;
+  --darkroom-3: #2a2a27;
+  --signal: #ff4a12;
+  --signal-hover: #e53e0b;
+  --border: rgba(18, 18, 17, 0.14);
+  --border-strong: rgba(18, 18, 17, 0.28);
+  --border-dark: rgba(241, 238, 231, 0.14);
+  --ease-ui: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --font-ui: "Schibsted Grotesk", system-ui, -apple-system, sans-serif;
+  --font-mono: "Martian Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-ui);
+    background-color: var(--paper);
+    color: var(--ink);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
+  }
+}
+
+.font-ui {
+  font-family: var(--font-ui);
+}
+
+.font-mono-ui {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature print studio detail: corner crop marks around card proofs */
+.crop-frame {
+  position: relative;
+}
+.crop-frame::before,
+.crop-frame::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+}
+.crop-marks-light {
+  --crop-color: rgba(18, 18, 17, 0.35);
+}
+.crop-marks-dark {
+  --crop-color: rgba(241, 238, 231, 0.32);
+}
+
+/* Subtle UI button transitions */
+.btn-primary {
+  background-color: var(--signal);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  font-weight: 600;
+  transition: background-color 140ms var(--ease-ui), transform 120ms var(--ease-ui);
+}
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--signal-hover);
+}
+.btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background-color: transparent;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  font-weight: 500;
+  transition: background-color 140ms var(--ease-ui), transform 120ms var(--ease-ui);
+}
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--paper-2);
+}
+.btn-secondary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-dark {
+  background-color: var(--darkroom-2);
+  color: var(--paper);
+  border: 1px solid var(--border-dark);
+  border-radius: 6px;
+  font-weight: 500;
+  transition: background-color 140ms var(--ease-ui), transform 120ms var(--ease-ui);
+}
+.btn-dark:hover:not(:disabled) {
+  background-color: var(--darkroom-3);
+}
+.btn-dark:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Subtle hero entrance */
+@keyframes heroRise {
+  from {
+    transform: translateY(8px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.hero-enter {
+  animation: heroRise 280ms var(--ease-ui) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-enter {
+    animation: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Clean custom scrollbars for studio panels */
+.studio-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: rgba(18, 18, 17, 0.2);
+  border-radius: 3px;
+}
+.studio-scroll-dark::-webkit-scrollbar-thumb {
+  background: rgba(241, 238, 231, 0.2);
+}
