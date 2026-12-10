@@ -11,6 +11,9 @@ export interface StickerCatalogItem {
 export const STICKER_CATALOG: StickerCatalogItem[] = [
   { id: 'chrome-star', name: 'Chrome Star', defaultColor: '#F7F7F5', defaultSecondary: '#5E636B' },
   { id: 'four-point-star', name: 'Y2K 4-Point', defaultColor: '#D6FF38', defaultSecondary: '#121211' },
+  { id: 'star-trio', name: 'Bubble Star Trio', defaultColor: '#F8F7EE', defaultSecondary: '#121211' },
+  { id: 'pixel-comet-star', name: 'Pixel Comet Trail', defaultColor: '#F8F7EE', defaultSecondary: '#121211' },
+  { id: 'thin-cross-star', name: 'Hairline Glint', defaultColor: '#FFFDF8', defaultSecondary: '#FFFDF8' },
   { id: 'burst-badge', name: 'Starburst Seal', defaultColor: '#FF4A12', defaultSecondary: '#FFFDF6', defaultLabel: '2026' },
   { id: 'cursor-arrow', name: 'Retro Cursor', defaultColor: '#FFFDF6', defaultSecondary: '#121211' },
   { id: 'cd-disc', name: 'CD-R Mini', defaultColor: '#E5E7EB', defaultSecondary: '#29C7D9' },
@@ -99,6 +102,104 @@ export function drawStickerVector(
       ctx.lineWidth = lw;
       ctx.strokeStyle = strokeColor;
       ctx.stroke();
+      break;
+    }
+
+    case 'star-trio': {
+      const drawFiveStar = (sx: number, sy: number, sr: number, rot: number) => {
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const rad = i % 2 === 0 ? sr : sr * 0.44;
+          const a = (i * Math.PI) / 5 - Math.PI / 2;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = primary;
+        ctx.fill();
+        ctx.lineWidth = Math.max(2, sr * 0.085);
+        ctx.strokeStyle = strokeColor;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.restore();
+      };
+      const baseR = Math.min(w * 0.2, h * 0.42);
+      drawFiveStar(w * 0.24, h * 0.64, baseR * 0.86, -0.18);
+      drawFiveStar(w * 0.5, h * 0.46, baseR * 1.12, 0);
+      drawFiveStar(w * 0.76, h * 0.64, baseR * 0.86, 0.18);
+      break;
+    }
+
+    case 'pixel-comet-star': {
+      // Sweeping stepped-pixel shooting star arc (classic Y2K acid-cover detail)
+      const cell = Math.max(4, Math.round(Math.min(w, h) * 0.055));
+      const steps = 18;
+      // Draw crisp black border behind stepped blocks, then cream fill
+      const pts: Array<{ px: number; py: number; sz: number }> = [];
+      for (let i = 0; i < steps; i++) {
+        const t = i / (steps - 1);
+        const px = w * (0.06 + t * 0.72);
+        const py = h * (0.72 + Math.sin(t * Math.PI) * 0.14 - t * 0.36);
+        const sz = cell * (0.65 + t * 1.35);
+        pts.push({ px, py, sz });
+      }
+      ctx.fillStyle = strokeColor;
+      for (const p of pts) {
+        ctx.fillRect(p.px - 2, p.py - 2, p.sz + 4, p.sz + 4);
+      }
+      ctx.fillStyle = primary;
+      for (const p of pts) {
+        ctx.fillRect(p.px, p.py, p.sz, p.sz);
+      }
+      // Pixelated star head on the right
+      const hx = w * 0.82;
+      const hy = h * 0.44;
+      const hr = Math.min(w * 0.16, h * 0.38);
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? hr : hr * 0.45;
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        const sx = Math.round((hx + Math.cos(a) * rad) / 4) * 4;
+        const sy = Math.round((hy + Math.sin(a) * rad) / 4) * 4;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fillStyle = primary;
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, hr * 0.08);
+      ctx.strokeStyle = strokeColor;
+      ctx.stroke();
+      break;
+    }
+
+    case 'thin-cross-star': {
+      // Crisp editorial hairline 4-point cross sparkle
+      const armX = w * 0.48;
+      const armY = h * 0.48;
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.025);
+      ctx.beginPath();
+      ctx.moveTo(cx - armX, cy);
+      ctx.lineTo(cx + armX, cy);
+      ctx.moveTo(cx, cy - armY);
+      ctx.lineTo(cx, cy + armY);
+      ctx.stroke();
+      // Tiny diamond core
+      const core = Math.min(w, h) * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - core);
+      ctx.lineTo(cx + core * 0.55, cy);
+      ctx.lineTo(cx, cy + core);
+      ctx.lineTo(cx - core * 0.55, cy);
+      ctx.closePath();
+      ctx.fillStyle = primary;
+      ctx.fill();
       break;
     }
 

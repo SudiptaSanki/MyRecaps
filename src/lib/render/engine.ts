@@ -341,6 +341,42 @@ function computeLayerAnim(
   const localP = Math.max(0, Math.min(1, (progress - stagger) / (1 - stagger * 0.85)));
 
   switch (style) {
+    case 'bubble-pop': {
+      // Elastic Y2K sticker bounce for chunky bubble display type & decals
+      const c1 = 2.0;
+      const c3 = c1 + 1;
+      const pop = 1 + c3 * Math.pow(localP - 1, 3) + c1 * Math.pow(localP - 1, 2);
+      return {
+        alpha: Math.min(1, localP * 2.4),
+        dx: 0,
+        dy: (1 - pop) * (role === 'bg-display' ? 42 : 20),
+        scale: role === 'bg-display' || role === 'heading' ? 0.72 + 0.28 * pop : 0.9 + 0.1 * pop,
+        localP,
+      };
+    }
+    case 'echo-split': {
+      // Kinetic double-layer horizontal split (front & echo layers glide apart into lock)
+      const e = easeOutExpo(localP);
+      const dir = role === 'bg-display' ? -1 : role === 'heading' ? 1 : 0;
+      return {
+        alpha: Math.min(1, localP * 2.1),
+        dx: (1 - e) * 85 * dir,
+        dy: role === 'avatar' ? (1 - e) * 44 : 0,
+        scale: role === 'avatar' ? 0.92 + 0.08 * e : 1,
+        localP,
+      };
+    }
+    case 'flash-slam': {
+      // High-impact magazine flash punch-in
+      const e = easeOutExpo(localP);
+      return {
+        alpha: Math.min(1, localP * 3),
+        dx: 0,
+        dy: 0,
+        scale: role === 'bg-display' || role === 'heading' ? 1.24 - 0.24 * e : 0.96 + 0.04 * e,
+        localP,
+      };
+    }
     case 'y2k-snap': {
       const e = easeOutBack(localP);
       if (role === 'bg-display') {
@@ -593,8 +629,8 @@ export function renderCardToCanvas(
           }
           ctx.drawImage(treated, dx, dy, dw, dh);
         }
-      } else {
-        // Graphic Y2K fallback badge when no image is set
+      } else if (!layer.src) {
+        // Graphic Y2K fallback badge ONLY when no image src is configured
         ctx.fillStyle = '#181817';
         ctx.fillRect(0, 0, lw, lh);
         ctx.strokeStyle = card.accentColor;

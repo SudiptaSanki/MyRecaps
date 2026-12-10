@@ -1,130 +1,126 @@
-import type { AspectRatio, CardDoc } from '@/types/recap';
+import type { AspectRatio, CardDoc, PackId } from '@/types/recap';
+import { getDesignerPack } from './packs';
 import { getTemplateMeta } from './catalog';
 
+export type AiPromptKind = 'character-nobg' | 'font-nobg' | 'scene-bg';
+
+export interface AiPromptResult {
+  title: string;
+  usageTip: string;
+  prompt: string;
+}
+
 /**
- * Generates a rich, copy-ready external AI image prompt tailored to the selected
- * template, aspect ratio, and active colors — strictly as a prompt helper (never calls an AI API).
+ * Generates tailored, copy-ready external AI image prompts in 3 modes:
+ * 1. No-background Character / Portrait Cutout (transparent PNG sticker)
+ * 2. No-background Stylized Font / Display Lettering Graphic (transparent PNG)
+ * 3. Full Editorial Scene Backdrop
+ * Strictly a prompt generator — never calls any AI image API.
  */
-export function buildAiImagePrompt(card: CardDoc, ratio: AspectRatio): string {
-  const meta = getTemplateMeta(card.templateId);
+export function buildAiImagePrompt(
+  card: CardDoc,
+  ratio: AspectRatio,
+  kind: AiPromptKind = 'character-nobg',
+  customWord?: string
+): AiPromptResult {
+  const packId: PackId = card.packId ?? 'y2k-hardware';
+  const pack = getDesignerPack(packId);
+  const templateMeta = getTemplateMeta(card.templateId);
+
   const ratioDesc =
     ratio === '4:5'
-      ? '4:5 vertical portrait poster'
+      ? '4:5 vertical portrait'
       : ratio === '1:1'
-        ? '1:1 square album cover'
-        : '16:9 widescreen cinematic frame';
+        ? '1:1 square'
+        : '16:9 widescreen';
 
-  const basePrompts: Record<CardDoc['templateId'], string> = {
-    'year-in-code': [
-      `Visual style: Early 2000s Y2K retro-futuristic computer hardware editorial graphic.`,
-      `Composition: Clean dark CRT monitor glass surface with generous negative space in the upper two-thirds for overlaid typography and a contribution grid at the bottom.`,
-      `Background: Deep obsidian charcoal (${card.background.color}) with faint geometric coordinate lines and subtle phosphor glow in ${card.accentColor}.`,
-      `Lighting: Soft CRT screen luminance with subtle edge falloff and crisp specular highlights along the curved bezel.`,
-      `Texture: Fine 35mm film grain, subtle horizontal CRT scanlines, authentic print misregistration.`,
-      `Typography treatment: Leave all text out of the generated image — oversized display numbers and monospace labels will be composited inside the app.`,
-      `Decorative elements: Minimal corner registration ticks and subtle glowing pixel dust near the edges.`,
-      `Aspect ratio: ${ratioDesc} (${ratio}).`,
-    ].join('\n'),
+  const firstDisplayLayer = card.layers.find((l) => l.type === 'text' && l.role === 'bg-display');
+  const displayWord =
+    customWord?.trim() ||
+    (firstDisplayLayer && firstDisplayLayer.type === 'text' ? firstDisplayLayer.content.split('\n')[0] : '2026');
 
-    'github-identity': [
-      `Visual style: Y2K underground club-pass and zine editorial poster photography.`,
-      `Composition: Centered portrait-ready frame with generous margins and an uncluttered top band so oversized display lettering and a cropped portrait can sit cleanly over it.`,
-      `Background: Tactile off-white photocopy stock (${card.background.color}) accented by bold geometric print blocks in ${card.accentColor}.`,
-      `Lighting: Direct 2000s disposable-camera flash lighting with crisp high-contrast shadows.`,
-      `Texture: Halftone screen dots, photocopy dust speckles, subtle paper crease, laminated foil sheen.`,
-      `Typography treatment: Do not generate text — display typography, bio, and barcode are layered natively in the studio.`,
-      `Decorative elements: Subtle holographic foil corner glint and crisp black editorial borders.`,
-      `Aspect ratio: ${ratioDesc} (${ratio}).`,
-    ].join('\n'),
+  if (kind === 'font-nobg') {
+    const fontStyleByPack: Record<PackId, string> = {
+      'acid-flash':
+        'Inflated chunky Y2K bubble graffiti display lettering in acid lime (#D9FF9E) with thick crisp black ink outlines (#121211), subtle offset print grain, crowned by three small cream 5-point stars and a white pixelated shooting star sweeping underneath',
+      'mint-2k-zine':
+        'Playful tilted 2000s Y2K arcade/sticker display lettering in electric hot pink (#FF4FA8) with bold white highlights and deep solid black 3D block extrusion shadow (#111111), dynamic upward curve',
+      'crimson-stage':
+        'Sharp edgy hand-lettered 2000s graffiti/metal display typography arranged vertically with a warm sunset-gold (#F6C87D) to crimson-red (#B91C1C) metallic gradient fill and bold black drop-shadow outline',
+      'catalog-98':
+        'Ornate Y2K neo-chrome calligraphy initial paired with sharp geometric outlined cyber-futuristic wireframe block letters in pure white (#FAF9F5) with subtle 4-point star sparkles on corners',
+      'riso-talkshow':
+        'Chunky hand-inked bold black risograph poster display letters (#141413) with organic slightly imperfect print edges and subtle paper ink texture',
+      'broadcast-red':
+        'Heavy distressed grunge-print tall uppercase block letters in pure chalk white (#FAF8F2) with authentic halftone splatter distress along the edges',
+      'pop-halftone':
+        'Sharp futuristic angular Japanese pop-art display typography stacked as a crisp white top word (#FFFDF8) with a bold warm-peach offset echo layer (#FAD2AC) right beneath',
+      'y2k-hardware':
+        'Liquid metallic 3D chrome Y2K display typography with razor-sharp specular white highlights, steel reflections, and crisp black contour outline',
+    };
 
-    'star-performer': [
-      `Visual style: Early 2000s liquid chrome and metallic Y2K graphic design.`,
-      `Composition: Radial starburst energy emanating from the center with open breathing room in the middle for giant chrome numbers and an embossed label-tape banner.`,
-      `Background: Midnight slate (${card.background.color}) with subtle matte metallic sheen and ${card.accentColor} light streaks.`,
-      `Lighting: Hard studio rim lights creating crisp chrome reflections and specular glints.`,
-      `Texture: Fine analog grain, micro-halftone shading, brushed aluminum surface detail.`,
-      `Typography treatment: Leave the image text-free so metallic extruded star counts and repo name tape can be layered cleanly.`,
-      `Decorative elements: Abstract 3D chrome star sculptures floating near the outer corners without crowding the center.`,
-      `Aspect ratio: ${ratioDesc} (${ratio}).`,
-    ].join('\n'),
+    return {
+      title: `No-Background Display Font Graphic — ${pack.name}`,
+      usageTip:
+        'Generate this stylized lettering PNG (with no background), then upload it via Studio → Images → "Upload PNG / cutout layer" and hide the default text layer.',
+      prompt: [
+        `Subject: Standalone custom display lettering spelling the exact text "${displayWord}".`,
+        `Typography style: ${fontStyleByPack[packId]}.`,
+        `Background: NO BACKGROUND — 100% completely transparent PNG background (isolated typography cutout only, zero backdrop shapes, zero gradients behind text, zero box edges).`,
+        `Composition: Centered tight bounding crop with clean razor-sharp die-cut alpha edges ready to layer over a poster.`,
+        `Lighting & texture: Crisp graphic vector-print finish matching ${pack.name} (${pack.vibe}).`,
+        `Aspect ratio: ${ratioDesc} (${ratio}).`,
+      ].join('\n'),
+    };
+  }
 
-    'open-source-journey': [
-      `Visual style: Early 2000s burned CD-R mixtape and transparent jewel-case sleeve art.`,
-      `Composition: Clean tabletop studio backdrop with open upper space for a metallic CD-R disc and a crisp lower area for a tracklist insert.`,
-      `Background: Cool pearl-gray archival cardstock (${card.background.color}) with delicate halftone dot shading.`,
-      `Lighting: Crisp overhead daylight mixed with subtle rainbow prismatic disc reflections in ${card.accentColor}.`,
-      `Texture: Matte printed paper grain, slight plastic jewel-case edge reflections, authentic offset print feel.`,
-      `Typography treatment: No baked-in text — handwritten marker headers and tracklist lines are overlaid in the app.`,
-      `Decorative elements: Subtle iridescent light leaks and corner alignment marks.`,
-      `Aspect ratio: ${ratioDesc} (${ratio}).`,
-    ].join('\n'),
+  if (kind === 'character-nobg') {
+    const subjectByPack: Record<PackId, string> = {
+      'acid-flash':
+        'Wide-angle low-angle 35mm flash editorial cutout of a stylish young developer leaning forward in oversized streetwear shirt and holding a compact retro camera, warm olive-gold disposable flash contrast and fine analog grain',
+      'mint-2k-zine':
+        'Original early-2000s Y2K cel-shaded cartoon character mascot of a cool indie coder in dynamic mid-stride pose holding a retro flip-phone, wearing an oversized color-block windbreaker, baggy cargo pants, and chunky sneakers, crisp thick black comic ink outlines and vibrant flat cel shading',
+      'crimson-stage':
+        'Dramatic high-contrast studio portrait cutout lit by deep crimson red rim light and warm amber key light against shadow, crisp dark editorial album-cover photography feel',
+      'catalog-98':
+        'Cool 1998 streetwear catalog editorial portrait cutout wearing slim tinted Y2K sunglasses and oversized denim jacket, soft atmospheric indigo-tinted rim lighting and subtle 35mm film grain',
+      'riso-talkshow':
+        'High-contrast black-and-white grainy risograph editorial portrait cutout in a minimalist dark turtleneck, crisp halftone dot shading and tactile indie print finish',
+      'broadcast-red':
+        'Sharp high-contrast studio chest-up cutout portrait in punchy studio lighting with bold shadow separation, clean modern creator broadcast thumbnail energy',
+      'pop-halftone':
+        'Original 2000s Japanese city-pop comic-ink illustrated bust portrait of a stylish developer wearing round translucent blue-tinted glasses and knit sweater, drawn strictly in a 3-ink palette of electric cobalt blue (#2D3AE6), deep black ink cross-hatching/halftone (#0E0E18), and warm pale cream highlights (#FDE8CE)',
+      'y2k-hardware':
+        'Tactile Y2K studio cutout of a stylish developer or chrome retro tech object (clear-plastic handheld, mini-disc player, or CRT terminal) shot with direct disposable camera flash',
+    };
 
-    'tech-dna': [
-      `Visual style: Nostalgic Y2K desktop computer collage and graphic print art.`,
-      `Composition: Crisp geometric desktop backdrop leaving central room for cascading pixel-art OS windows and language meters.`,
-      `Background: Tactile retro mint/pastel desktop surface (${card.background.color}) with a faint checkerboard and pixel grid.`,
-      `Lighting: Flat, punchy graphic-print lighting with crisp hard drop shadows.`,
-      `Texture: Subtle risograph print grain and crisp pixel-art edges.`,
-      `Typography treatment: Keep completely text-free so window headers and stack stats stay razor-sharp.`,
-      `Decorative elements: Abstract wireframe globe lines and retro geometric corner accents.`,
-      `Aspect ratio: ${ratioDesc} (${ratio}).`,
-    ].join('\n'),
+    return {
+      title: `No-Background Portrait / Character Cutout — ${pack.name}`,
+      usageTip:
+        'Upload the resulting transparent PNG via Studio → Images → "Upload photo" or "Upload PNG / cutout layer" so it layers cleanly over the background typography.',
+      prompt: [
+        `Subject: ${subjectByPack[packId]}.`,
+        `Background: NO BACKGROUND — strictly isolated subject on a 100% transparent background (clean alpha PNG cutout, no background scenery, no floor shadow, no wall, no backdrop shapes, no text).`,
+        `Composition: Centered full-subject framing with clean silhouette edges so oversized poster typography and checkerboards can sit cleanly behind it.`,
+        `Color harmony: Designed to pair with ${pack.palettePreview.join(', ')}.`,
+        `Typography treatment: Include ZERO text, ZERO letters, and ZERO logos in the generated image.`,
+        `Aspect ratio: ${ratioDesc} (${ratio}).`,
+      ].join('\n'),
+    };
+  }
 
-    'biggest-project': [
-      `Visual style: High-impact 2000s underground technology and culture magazine cover art.`,
-      `Composition: Bold editorial backdrop with a clear upper masthead zone and structured lower-left space for cover story typography and barcode.`,
-      `Background: Saturated editorial ink ground (${card.background.color}) with high-contrast halftone graphic shadows.`,
-      `Lighting: Punchy studio flash with dramatic dark graphic contrast.`,
-      `Texture: Glossy print magazine grain, bold Ben-Day halftone dots, slight ink overprint texture.`,
-      `Typography treatment: Leave out all letters and numbers — magazine masthead, repo title, and barcode are rendered in the studio.`,
-      `Decorative elements: Sharp editorial crop marks and geometric graphic cutouts along the border.`,
-      `Aspect ratio: ${ratioDesc} (${ratio}).`,
-    ].join('\n'),
-
-    'coding-consistency': [
-      `Visual style: Early 2000s brushed-metal flip phone hardware and monochrome LCD aesthetic.`,
-      `Composition: Metallic silver handset texture framing a clean rectangular central LCD display window.`,
-      `Background: Brushed titanium silver (${card.background.color}) with subtle diagonal metallic sheen.`,
-      `Lighting: Clean industrial product-photography lighting highlighting brushed metal edges.`,
-      `Texture: Fine anodized metal grain, faint LCD pixel grid texture, subtle glass reflection.`,
-      `Typography treatment: No text in the image — pixel streak numbers and signal bars are drawn inside the LCD area.`,
-      `Decorative elements: Subtle hardware seam lines and tiny indicator dots along the frame.`,
-      `Aspect ratio: ${ratioDesc} (${ratio}).`,
-    ].join('\n'),
-
-    'community-impact': [
-      `Visual style: Early 2000s indie web zine and cyber-collage graphic art.`,
-      `Composition: Structured retro-web canvas with space in the center for an odometer hit-counter and diagonal caution tape.`,
-      `Background: Deep midnight blueprint navy (${card.background.color}) overlaid with a glowing cyan technical grid and ${card.accentColor} accents.`,
-      `Lighting: Crisp screen-lit retro monitor aesthetic with clean high-contrast edges.`,
-      `Texture: Subtle CRT scanlines, fine film grain, risograph ink speckle.`,
-      `Typography treatment: Keep text-free so digital counter digits and community stats stay editable.`,
-      `Decorative elements: Abstract pixel stars, wireframe curves, and checkerboard strips near the edges.`,
-      `Aspect ratio: ${ratioDesc} (${ratio}).`,
-    ].join('\n'),
-
-    'dev-personality': [
-      `Visual style: Playful Y2K pop-culture zine and sticker-sheet graphic collage.`,
-      `Composition: Asymmetric poster ground with open space on the left for bold chunky display typography and a structured lower block for quiz result bars.`,
-      `Background: Tactile pastel print paper (${card.background.color}) with faint halftone dot accents.`,
-      `Lighting: Bright flat zine-print lighting with bold graphic ink contrast.`,
-      `Texture: Uncoated print stock grain, subtle offset ink misregistration, die-cut sticker edges.`,
-      `Typography treatment: Generate no text — archetype title and evidence checklists are layered natively in the app.`,
-      `Decorative elements: Abstract graphic stars, bold comic-style speed lines, and playful geometric shapes near the corners.`,
-      `Aspect ratio: ${ratioDesc} (${ratio}).`,
-    ].join('\n'),
-
-    'numbers-receipt': [
-      `Visual style: Minimal tactile studio photography of a dark tabletop ready for a printed thermal receipt.`,
-      `Composition: Overhead flat-lay surface with clean dark negative space around the center so an itemized white thermal receipt pops off the surface.`,
-      `Background: Matte dark studio slate (${card.background.color}) with faint cutting-mat grid lines.`,
-      `Lighting: Soft directional desk lamp illumination creating gentle vignette depth at the corners.`,
-      `Texture: Fine matte desk texture, subtle analog film grain, tactile print-shop atmosphere.`,
-      `Typography treatment: Leave completely text-free — the itemized 2026 numbers receipt and stamp are rendered cleanly on top.`,
-      `Decorative elements: Minimal corner calibration marks and subtle holographic sticker reflection.`,
+  // Default: Full editorial backdrop scene
+  return {
+    title: `Editorial Backdrop Scene — ${pack.name} (${templateMeta.name})`,
+    usageTip:
+      'Upload the generated scene via Studio → Images → "Upload background" so your editable text, stats, and stickers stay crisp on top.',
+    prompt: [
+      `Visual style: ${pack.name} — ${pack.vibe}.`,
+      `Composition: Full-bleed editorial poster backdrop with generous clean breathing room in the upper and lower thirds so oversized display typography and developer stats remain effortless to read.`,
+      `Color palette: Dominated by ${card.background.color} with graphic accents in ${card.accentColor} and ${card.inkColor}.`,
+      `Lighting & texture: Authentic early-2000s print & disposable-flash aesthetics, subtle 35mm film grain, halftone screen shading, tactile archival paper feel.`,
+      `Typography treatment: Leave all text, numbers, barcodes, and logos completely out of the generated image — all typography is rendered natively inside My Recaps.`,
       `Aspect ratio: ${ratioDesc} (${ratio}).`,
     ].join('\n'),
   };
-
-  return `# AI Image Prompt — ${meta.name} (${meta.artDirection})\n\n${basePrompts[card.templateId]}\n\nTip: Upload the generated image as your card Background Image (or a Transparent PNG layer) in the Studio inspector.`;
 }

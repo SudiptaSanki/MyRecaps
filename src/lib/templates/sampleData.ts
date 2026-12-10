@@ -23,8 +23,26 @@ export interface SamplePortraitOption {
   credit: string;
 }
 
-/** Verified CC0 Public Domain portraits (Unsplash via Wikimedia Commons), hosted locally */
+/** Verified CC0 Public Domain portraits + original My Recaps transparent PNG cutouts, hosted locally */
 export const SAMPLE_PORTRAITS: SamplePortraitOption[] = [
+  {
+    id: 'mint-character',
+    label: 'Y2K Coder Mascot (No BG)',
+    src: '/samples/pack-mint-character.png',
+    credit: 'Original My Recaps Y2K cutout artwork',
+  },
+  {
+    id: 'pop-portrait',
+    label: 'Cobalt Comic Bust (No BG)',
+    src: '/samples/pack-pop-portrait.png',
+    credit: 'Original My Recaps comic-ink cutout artwork',
+  },
+  {
+    id: 'acid-scene',
+    label: 'Brutalist Flash Scene',
+    src: '/samples/pack-acid-scene.jpg',
+    credit: 'Original My Recaps editorial scene artwork',
+  },
   {
     id: 'editorial',
     label: 'Editorial Glasses',

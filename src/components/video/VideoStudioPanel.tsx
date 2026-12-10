@@ -47,6 +47,9 @@ import {
 import { SAMPLE_RECAP_DATA } from '@/lib/templates/sampleData';
 
 const ANIM_OPTIONS: Array<{ id: SceneAnimationStyle; label: string }> = [
+  { id: 'bubble-pop', label: 'Bubble Pop' },
+  { id: 'echo-split', label: 'Echo Split' },
+  { id: 'flash-slam', label: 'Flash Slam' },
   { id: 'y2k-snap', label: 'Y2K Snap' },
   { id: 'crt-boot', label: 'CRT Boot' },
   { id: 'editorial-slide', label: 'Editorial Slide' },

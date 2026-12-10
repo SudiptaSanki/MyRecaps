@@ -842,7 +842,7 @@ export function InspectorPanel({
                       </div>
 
                       <div className="space-y-1">
-                        <span className="text-[11px] text-[#4B4944] block">Quick portrait presets (CC0)</span>
+                        <span className="text-[11px] text-[#4B4944] block">Quick cutouts &amp; portraits</span>
                         <div className="grid grid-cols-4 gap-1.5">
                           {SAMPLE_PORTRAITS.map((sp) => (
                             <button
@@ -850,10 +850,15 @@ export function InspectorPanel({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                updateLayer(card.id, il.id, { src: sp.src });
+                                const isCutout = sp.src.endsWith('.png');
+                                updateLayer(card.id, il.id, {
+                                  src: sp.src,
+                                  fit: isCutout ? 'contain' : 'cover',
+                                  treatment: isCutout ? 'none' : il.treatment,
+                                });
                               }}
                               title={sp.label}
-                              className={`h-11 overflow-hidden rounded-[4px] border-2 ${
+                              className={`h-11 overflow-hidden rounded-[4px] border-2 bg-[#141413] ${
                                 il.src === sp.src ? 'border-[#FF4A12]' : 'border-transparent'
                               }`}
                             >
@@ -944,6 +949,14 @@ export function InspectorPanel({
               >
                 <ImagePlus size={15} />
                 Upload PNG / cutout layer
+              </button>
+              <button
+                type="button"
+                onClick={onOpenAiPrompt}
+                className="btn-secondary w-full h-9 text-[12px] inline-flex items-center justify-center gap-1.5"
+              >
+                <Sparkles size={13} />
+                Get No-Background AI Prompt (Character / Font)
               </button>
             </div>
 

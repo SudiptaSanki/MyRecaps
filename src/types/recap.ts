@@ -154,6 +154,7 @@ export type TemplateId =
   | 'numbers-receipt';
 
 export type FontFamilyId =
+  | 'Bagel Fat One'
   | 'Syne'
   | 'Unbounded'
   | 'Big Shoulders Display'
@@ -182,6 +183,9 @@ export type BackgroundPattern =
 export type StickerId =
   | 'chrome-star'
   | 'four-point-star'
+  | 'pixel-comet-star'
+  | 'star-trio'
+  | 'thin-cross-star'
   | 'burst-badge'
   | 'cursor-arrow'
   | 'cd-disc'
@@ -341,6 +345,9 @@ export interface CardDoc {
 
 export type SceneAnimationStyle =
   | 'y2k-snap'
+  | 'bubble-pop'
+  | 'echo-split'
+  | 'flash-slam'
   | 'crt-boot'
   | 'editorial-slide'
   | 'chrome-zoom'

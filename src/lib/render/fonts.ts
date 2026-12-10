@@ -9,6 +9,7 @@ export interface FontMeta {
 }
 
 export const CARD_FONTS: FontMeta[] = [
+  { id: 'Bagel Fat One', label: 'Bagel Fat One (Bubble)', category: 'display', weights: [400], fallback: 'sans-serif' },
   { id: 'Syne', label: 'Syne', category: 'display', weights: [700, 800], fallback: 'sans-serif' },
   { id: 'Unbounded', label: 'Unbounded', category: 'display', weights: [600, 800, 900], fallback: 'sans-serif' },
   { id: 'Big Shoulders Display', label: 'Big Shoulders', category: 'display', weights: [700, 800, 900], fallback: 'sans-serif' },
