@@ -3,12 +3,19 @@ import type { FontFamilyId } from '@/types/recap';
 export interface FontMeta {
   id: FontFamilyId;
   label: string;
-  category: 'display' | 'pixel' | 'editorial' | 'hand' | 'mono' | 'sans';
+  category: 'display' | 'pixel' | 'editorial' | 'calligraphy' | 'hand' | 'mono' | 'sans';
   weights: number[];
   fallback: string;
 }
 
 export const CARD_FONTS: FontMeta[] = [
+  { id: 'Great Vibes', label: 'Great Vibes', category: 'calligraphy', weights: [400], fallback: 'cursive' },
+  { id: 'Pinyon Script', label: 'Pinyon Script', category: 'calligraphy', weights: [400], fallback: 'cursive' },
+  { id: 'Alex Brush', label: 'Alex Brush', category: 'calligraphy', weights: [400], fallback: 'cursive' },
+  { id: 'Kaushan Script', label: 'Kaushan Script', category: 'calligraphy', weights: [400], fallback: 'cursive' },
+  { id: 'Sacramento', label: 'Sacramento', category: 'calligraphy', weights: [400], fallback: 'cursive' },
+  { id: 'UnifrakturMaguntia', label: 'Blackletter Gothic', category: 'calligraphy', weights: [400], fallback: 'serif' },
+  { id: 'Cormorant Garamond', label: 'Cormorant Garamond', category: 'editorial', weights: [400, 600, 700], fallback: 'serif' },
   { id: 'Bagel Fat One', label: 'Bagel Fat One (Bubble)', category: 'display', weights: [400], fallback: 'sans-serif' },
   { id: 'Syne', label: 'Syne', category: 'display', weights: [700, 800], fallback: 'sans-serif' },
   { id: 'Unbounded', label: 'Unbounded', category: 'display', weights: [600, 800, 900], fallback: 'sans-serif' },
@@ -54,7 +61,7 @@ export async function ensureFontsLoaded(families?: FontFamilyId[]): Promise<void
       for (const w of font.weights) {
         loads.push(
           document.fonts
-            .load(`${w} 48px "${font.id}"`, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#')
+            .load(`${w} 48px "${font.id}"`, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@#')
             .catch(() => undefined)
         );
       }

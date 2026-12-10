@@ -27,14 +27,14 @@ export function HomePage() {
   const startFromTemplate = useProjectStore((s) => s.startFromTemplate);
   const setAspectRatio = useProjectStore((s) => s.setAspectRatio);
 
-  // Build hero lead cards across our distinct designer video packs (using real CC0 portraits)
+  // Build hero lead cards across our designer video packs (including Calligraphy packs!)
   const heroShowcase = useMemo(
     () => [
       { pack: DESIGNER_PACKS[0], card: DESIGNER_PACKS[0].buildCard('github-identity', SAMPLE_RECAP_DATA) },
+      { pack: DESIGNER_PACKS[8], card: DESIGNER_PACKS[8].buildCard('github-identity', SAMPLE_RECAP_DATA) },
       { pack: DESIGNER_PACKS[2], card: DESIGNER_PACKS[2].buildCard('github-identity', SAMPLE_RECAP_DATA) },
+      { pack: DESIGNER_PACKS[9], card: DESIGNER_PACKS[9].buildCard('github-identity', SAMPLE_RECAP_DATA) },
       { pack: DESIGNER_PACKS[1], card: DESIGNER_PACKS[1].buildCard('year-in-code', SAMPLE_RECAP_DATA) },
-      { pack: DESIGNER_PACKS[4], card: DESIGNER_PACKS[4].buildCard('github-identity', SAMPLE_RECAP_DATA) },
-      { pack: DESIGNER_PACKS[6], card: DESIGNER_PACKS[6].buildCard('github-identity', SAMPLE_RECAP_DATA) },
     ],
     []
   );
@@ -49,19 +49,26 @@ export function HomePage() {
     return () => window.clearInterval(timer);
   }, [heroPlaying, heroShowcase.length]);
 
-  // Showcase state: Browse all 8 Video Packs OR inspect all 7 cards inside one selected Pack!
+  // Showcase state: Browse all 12 Video Packs (filterable by Y2K & Calligraphy) OR inspect all 7 cards inside one Pack!
   const [showcaseRatio, setShowcaseRatio] = useState<AspectRatio>('4:5');
+  const [packCategoryFilter, setPackCategoryFilter] = useState<'all' | 'y2k' | 'calligraphy'>('all');
   const [inspectPackId, setInspectPackId] = useState<PackId | 'all'>('all');
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   const packLeadCards = useMemo(
     () =>
-      DESIGNER_PACKS.map((pack) => ({
+      DESIGNER_PACKS.filter((p) =>
+        packCategoryFilter === 'all'
+          ? true
+          : packCategoryFilter === 'calligraphy'
+            ? p.category === 'calligraphy'
+            : p.category !== 'calligraphy'
+      ).map((pack) => ({
         pack,
         leadCard: pack.buildCard('github-identity', SAMPLE_RECAP_DATA),
         deckCount: generatePackDeck(pack.id, SAMPLE_RECAP_DATA).length,
       })),
-    []
+    [packCategoryFilter]
   );
 
   const inspectedDeck = useMemo(() => {
@@ -199,10 +206,10 @@ export function HomePage() {
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
               <div className="space-y-2 max-w-2xl">
                 <h2 className="text-[32px] sm:text-[42px] font-bold tracking-[-0.025em] leading-[1.08]">
-                  Eight designer video packs, 7 cards each
+                  {DESIGNER_PACKS.length} designer packs, Y2K and Calligraphy
                 </h2>
                 <p className="text-[15px] text-[#A8A49B]">
-                  Every pack turns your GitHub activity into a complete 4–7 card deck and cohesive animated video. Hover any card to preview motion, inspect every card inside a pack, or switch ratios live.
+                  Every pack turns your GitHub, LinkedIn, or X activity into a 4 to 7 card deck and animated video. Hover any card to preview motion, inspect every card inside a pack, or switch ratios live.
                 </p>
               </div>
 
@@ -226,18 +233,49 @@ export function HomePage() {
               </div>
             </div>
 
-            {/* Pack Filter Strip: View All 8 Video Packs OR inspect the 7 cards inside any Pack */}
+            {/* Pack Filter Strip: View All Packs (Y2K or Calligraphy) OR inspect all 7 cards inside one Pack */}
             <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 studio-scroll studio-scroll-dark">
               <button
                 type="button"
-                onClick={() => setInspectPackId('all')}
+                onClick={() => {
+                  setInspectPackId('all');
+                  setPackCategoryFilter('all');
+                }}
                 className={`h-9 px-3.5 text-[13px] rounded-[6px] border whitespace-nowrap transition-colors ${
-                  inspectPackId === 'all'
+                  inspectPackId === 'all' && packCategoryFilter === 'all'
                     ? 'bg-[#F1EEE7] text-[#121211] border-[#F1EEE7] font-semibold'
                     : 'bg-transparent text-[#B5B0A6] border-[rgba(241,238,231,0.14)] hover:text-[#F1EEE7]'
                 }`}
               >
-                All 8 video packs
+                All {DESIGNER_PACKS.length} packs
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInspectPackId('all');
+                  setPackCategoryFilter('y2k');
+                }}
+                className={`h-9 px-3.5 text-[13px] rounded-[6px] border whitespace-nowrap transition-colors ${
+                  inspectPackId === 'all' && packCategoryFilter === 'y2k'
+                    ? 'bg-[#FF4A12] text-[#121211] border-[#FF4A12] font-semibold'
+                    : 'bg-transparent text-[#B5B0A6] border-[rgba(241,238,231,0.14)] hover:text-[#F1EEE7]'
+                }`}
+              >
+                Y2K &amp; Print (8)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInspectPackId('all');
+                  setPackCategoryFilter('calligraphy');
+                }}
+                className={`h-9 px-3.5 text-[13px] rounded-[6px] border whitespace-nowrap transition-colors ${
+                  inspectPackId === 'all' && packCategoryFilter === 'calligraphy'
+                    ? 'bg-[#E8C677] text-[#121211] border-[#E8C677] font-semibold'
+                    : 'bg-transparent text-[#B5B0A6] border-[rgba(241,238,231,0.14)] hover:text-[#F1EEE7]'
+                }`}
+              >
+                Calligraphy (4)
               </button>
               {DESIGNER_PACKS.map((pack) => (
                 <button
@@ -615,7 +653,7 @@ export function HomePage() {
                 />
               </div>
               <p className="text-[13px] text-[#A8A49B]">
-                Encoded offline frame-by-frame with preloaded fonts and warmed caches so frame 0 is just as smooth as the ending.
+                Choose between smooth Card Slideshow reels or the Kinetic Motion Reel with liquid stats, word physics, and bento wall exports.
               </p>
             </div>
           </div>

@@ -78,6 +78,9 @@ const PATTERNS: Array<{ id: BackgroundPattern; label: string }> = [
   { id: 'diagonal', label: 'Diagonal' },
   { id: 'starburst', label: 'Starburst' },
   { id: 'paper', label: 'Photocopy' },
+  { id: 'ink-wash', label: 'Ink Wash' },
+  { id: 'parchment', label: 'Parchment' },
+  { id: 'gold-dust', label: 'Gold Dust' },
 ];
 
 const TREATMENTS: Array<{ id: ImageTreatment; label: string }> = [

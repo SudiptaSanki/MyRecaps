@@ -8,10 +8,12 @@ import type {
 } from '@/types/recap';
 import { getTemplateMeta } from './catalog';
 import { selectRecapTemplateIds } from '@/lib/recap/generator';
+import { CALLIGRAPHY_PACKS } from './calligraphyPacks';
 
 export interface DesignerPackMeta {
   id: PackId;
   name: string;
+  category?: 'y2k' | 'calligraphy';
   vibe: string;
   palettePreview: [string, string, string];
   samplePortrait: string;
@@ -25,7 +27,7 @@ function fmt(n: number): string {
   return n.toLocaleString('en-US');
 }
 
-interface StoryContent {
+export interface StoryContent {
   title: string;
   subtitle: string;
   kicker: string;
@@ -54,7 +56,7 @@ interface StoryContent {
  * Extracts honest, real-data story content for each of the 10 recap card roles.
  * Adapts seamlessly for GitHub, LinkedIn, and X recaps. Never fabricates unavailable metrics.
  */
-function extractStoryContent(templateId: TemplateId, data: GitHubRecapData): StoryContent {
+export function extractStoryContent(templateId: TemplateId, data: GitHubRecapData): StoryContent {
   const handle = data.profile.username;
   const displayName = data.profile.name || handle;
   const footer = `@${handle} · ${data.periodLabel} · myrecaps`;
@@ -2491,6 +2493,7 @@ export const DESIGNER_PACKS: DesignerPackMeta[] = [
     animationStyle: 'y2k-snap',
     buildCard: buildHardwareMixCard,
   },
+  ...CALLIGRAPHY_PACKS,
 ];
 
 export function getDesignerPack(packId: PackId): DesignerPackMeta {

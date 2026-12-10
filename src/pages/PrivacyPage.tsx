@@ -62,7 +62,7 @@ export function PrivacyPage() {
         <section className="space-y-3 border-t border-[rgba(18,18,17,0.14)] pt-6">
           <h2 className="text-[20px] font-semibold">3. Music, artwork &amp; user uploads</h2>
           <p className="text-[14px] text-[#4B4944] leading-relaxed">
-            All visual templates, stickers, textures, and effects in My Recaps are original procedural Canvas 2D graphics. Typography uses open-source SIL OFL / Apache-licensed fonts (Syne, Unbounded, Big Shoulders Display, Silkscreen, Gloock, Permanent Marker, VT323, Rubik Mono One, Bungee, Space Grotesk, Schibsted Grotesk, Martian Mono).
+            All visual templates, stickers, textures, and effects in My Recaps are original procedural Canvas 2D graphics. Typography uses open-source SIL OFL / Apache-licensed fonts (Syne, Unbounded, Big Shoulders Display, Silkscreen, Gloock, Permanent Marker, VT323, Rubik Mono One, Bungee, Space Grotesk, Schibsted Grotesk, Martian Mono, Great Vibes, Pinyon Script, Alex Brush, Kaushan Script, Sacramento, UnifrakturMaguntia, Cormorant Garamond).
           </p>
           <div className="bg-[#E6E2D9] border border-[rgba(18,18,17,0.14)] rounded-[8px] p-4 space-y-2 text-[13px]">
             <div className="font-semibold">Bundled video soundtracks</div>

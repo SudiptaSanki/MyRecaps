@@ -12,6 +12,13 @@ export interface BundledTrackMeta {
 
 export const BUNDLED_TRACKS: BundledTrackMeta[] = [
   {
+    id: 'kinetic-marimba',
+    name: 'Kinetic Marimba',
+    vibe: 'Minimalist pitched percussion, rim snaps & tight sub',
+    bpm: 120,
+    licenseNote: 'Original in-app Web Audio synthesis (CC0 / free for commercial & social video export)',
+  },
+  {
     id: 'dialup-breakbeat',
     name: 'Dial-Up Breakbeat',
     vibe: 'Crisp Y2K breakbeat + electric piano chords',
@@ -125,6 +132,24 @@ interface TrackSpec {
 }
 
 const TRACK_SPECS: Record<SynthTrackId, TrackSpec> = {
+  'kinetic-marimba': {
+    bpm: 120,
+    kicks: [0, 6, 8, 14],
+    snares: [4, 12],
+    hatMode: '16th',
+    chords: [
+      [261.63, 329.63, 392.0, 493.88],
+      [220.0, 261.63, 329.63, 440.0],
+      [196.0, 246.94, 293.66, 392.0],
+      [220.0, 293.66, 329.63, 440.0],
+    ],
+    bassWave: 'sine',
+    padWave: 'sine',
+    arpWave: 'sine',
+    arpOctave: 2,
+    padCutoff: 1500,
+    snareFreq: 3400,
+  },
   'dialup-breakbeat': {
     bpm: 124,
     kicks: [0, 6, 10],
@@ -370,20 +395,33 @@ function scheduleTrack(
       });
     }
 
-    // Melodic Y2K synth arpeggio / pluck
-    const playArp = trackId === 'cassette-lofi' ? barStep % 4 === 0 : barStep % 2 === 0;
+    // Melodic Y2K synth arpeggio / pitched marimba pluck
+    const playArp =
+      trackId === 'kinetic-marimba'
+        ? barStep % 2 === 0 || barStep === 3 || barStep === 11
+        : trackId === 'cassette-lofi'
+          ? barStep % 4 === 0
+          : barStep % 2 === 0;
     if (playArp) {
       const noteFreq = chord[step % chord.length] * spec.arpOctave;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = spec.arpWave;
       osc.frequency.setValueAtTime(noteFreq, t);
-      gain.gain.setValueAtTime(trackId === 'pixel-tape' || trackId === 'arcade-overdrive' ? 0.042 : 0.055, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 1.8);
+      const decay = trackId === 'kinetic-marimba' ? stepSec * 1.15 : stepSec * 1.8;
+      gain.gain.setValueAtTime(
+        trackId === 'kinetic-marimba'
+          ? 0.095
+          : trackId === 'pixel-tape' || trackId === 'arcade-overdrive'
+            ? 0.042
+            : 0.055,
+        t
+      );
+      gain.gain.exponentialRampToValueAtTime(0.001, t + decay);
       osc.connect(gain);
       gain.connect(destination);
       osc.start(t);
-      osc.stop(t + stepSec * 1.9);
+      osc.stop(t + decay + 0.02);
     }
   }
 }

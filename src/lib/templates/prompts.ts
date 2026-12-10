@@ -57,6 +57,14 @@ export function buildAiImagePrompt(
         'Sharp futuristic angular Japanese pop-art display typography stacked as a crisp white top word (#FFFDF8) with a bold warm-peach offset echo layer (#FAD2AC) right beneath',
       'y2k-hardware':
         'Liquid metallic 3D chrome Y2K display typography with razor-sharp specular white highlights, steel reflections, and crisp black contour outline',
+      'ink-atelier':
+        'Flowing copperplate and modern brush calligraphy lettering in deep sumi ink (#171512) with delicate hairline swashes and subtle red ink chop accents on ivory edge',
+      'gilded-script':
+        'Ornate gold-leaf pointed-pen copperplate calligraphy in warm metallic champagne gold (#E8C677) with graceful ascender flourishes and delicate engraved highlights',
+      'crimson-brush':
+        'Bold expressive Japanese sumi-e dry-brush calligraphy lettering in black and vermilion red (#C81E2B) with dynamic tactile bristle streaks',
+      'noir-blackletter':
+        'Modern chrome-sheen gothic blackletter calligraphy (Fraktur style) in bone silver (#EFEAE0) with razor-sharp pointed terminals and subtle cobalt rim sheen',
     };
 
     return {
@@ -92,6 +100,14 @@ export function buildAiImagePrompt(
         'Original 2000s Japanese city-pop comic-ink illustrated bust portrait of a stylish developer wearing round translucent blue-tinted glasses and knit sweater, drawn strictly in a 3-ink palette of electric cobalt blue (#2D3AE6), deep black ink cross-hatching/halftone (#0E0E18), and warm pale cream highlights (#FDE8CE)',
       'y2k-hardware':
         'Tactile Y2K studio cutout of a stylish developer or chrome retro tech object (clear-plastic handheld, mini-disc player, or CRT terminal) shot with direct disposable camera flash',
+      'ink-atelier':
+        'High-contrast black-and-white editorial bust portrait cutout of a creative developer in minimalist attire with soft natural window lighting and fine silver-gelatin film grain',
+      'gilded-script':
+        'Moody studio portrait cutout of a developer lit by warm golden amber rim light against deep shadow, refined editorial magazine lighting',
+      'crimson-brush':
+        'Expressive monochrome sumi-ink and risograph portrait cutout of a creator with crisp shadow contours and dramatic directional light',
+      'noir-blackletter':
+        'Cool slate-blue duotone editorial cutout portrait with stark contrast, modern studio jacket, and clean architectural edge separation',
     };
 
     return {

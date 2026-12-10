@@ -161,7 +161,11 @@ export type PackId =
   | 'riso-talkshow'
   | 'broadcast-red'
   | 'pop-halftone'
-  | 'y2k-hardware';
+  | 'y2k-hardware'
+  | 'ink-atelier'
+  | 'gilded-script'
+  | 'crimson-brush'
+  | 'noir-blackletter';
 
 export type TemplateId =
   | 'year-in-code'
@@ -188,7 +192,14 @@ export type FontFamilyId =
   | 'Bungee'
   | 'Space Grotesk'
   | 'Schibsted Grotesk'
-  | 'Martian Mono';
+  | 'Martian Mono'
+  | 'Great Vibes'
+  | 'Pinyon Script'
+  | 'Alex Brush'
+  | 'Kaushan Script'
+  | 'UnifrakturMaguntia'
+  | 'Sacramento'
+  | 'Cormorant Garamond';
 
 export type TextFillStyle = 'solid' | 'chrome' | 'outline' | 'extrude' | 'gold-crimson';
 export type ImageTreatment = 'none' | 'halftone' | 'duotone' | 'flash' | 'pixelate' | 'grayscale';
@@ -200,7 +211,10 @@ export type BackgroundPattern =
   | 'scanlines'
   | 'diagonal'
   | 'starburst'
-  | 'paper';
+  | 'paper'
+  | 'ink-wash'
+  | 'parchment'
+  | 'gold-dust';
 
 export type StickerId =
   | 'chrome-star'
@@ -223,7 +237,12 @@ export type StickerId =
   | 'smiley-pixel'
   | 'check-badge'
   | 'oval-y2k-frame'
-  | 'arrow-zigzag';
+  | 'arrow-zigzag'
+  | 'ink-flourish'
+  | 'wax-seal'
+  | 'hanko-stamp'
+  | 'brush-swoosh'
+  | 'quill-nib';
 
 export type ShapeKind = 'rect' | 'circle' | 'pill' | 'line' | 'checker-strip' | 'tape-strip';
 
@@ -405,6 +424,7 @@ export interface IntroOutroConfig {
 
 export type BundledTrackId =
   | 'none'
+  | 'kinetic-marimba'
   | 'dialup-breakbeat'
   | 'chrome-horizon'
   | 'pixel-tape'
@@ -413,6 +433,52 @@ export type BundledTrackId =
   | 'cassette-lofi'
   | 'arcade-overdrive'
   | 'custom';
+
+export type VideoMode = 'cards' | 'kinetic';
+export type KineticTheme = 'studio-classic' | 'noir-cobalt' | 'warm-ink';
+export type KineticPacing = 'snappy' | 'standard' | 'chill';
+export type KineticWordEffect =
+  | 'toggle'
+  | 'align'
+  | 'contrast'
+  | 'wireframe'
+  | 'search'
+  | 'flow'
+  | 'pulse'
+  | 'cut'
+  | 'sound'
+  | 'ship';
+
+export interface KineticWordItem {
+  word: string;
+  category: string;
+  effect: KineticWordEffect;
+}
+
+export interface KineticReelConfig {
+  accentColor: string;
+  theme: KineticTheme;
+  pacing: KineticPacing;
+  greeting: string;
+  introPrefix: string;
+  displayName: string;
+  roleLine: string;
+  roleHighlight: string;
+  heroStatNumber: string;
+  heroStatLabel: string;
+  heroStatRange: string;
+  kineticWords: KineticWordItem[];
+  stagesKicker: string;
+  stagesHeading: string;
+  stages: string[];
+  wallTargetCount: number;
+  wallCountSuffix: string;
+  wallCountLabel: string;
+  closingMeta: string;
+  closingLine: string;
+  outroUrl: string;
+  portraitUrl: string | null;
+}
 
 export interface VideoAudioConfig {
   trackId: BundledTrackId;
@@ -425,8 +491,10 @@ export interface VideoAudioConfig {
 
 export interface VideoProjectConfig {
   fps: 30;
+  mode?: VideoMode;
   intro: IntroOutroConfig;
   outro: IntroOutroConfig;
   scenes: VideoScene[];
   audio: VideoAudioConfig;
+  kinetic?: KineticReelConfig;
 }

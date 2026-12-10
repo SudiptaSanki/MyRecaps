@@ -3,17 +3,27 @@ import {
   RATIO_DIMENSIONS,
   type AspectRatio,
   type CardDoc,
+  type GitHubRecapData,
+  type VideoMode,
   type VideoProjectConfig,
 } from '@/types/recap';
 import { ensureFontsLoaded } from '@/lib/render/fonts';
 import {
   createAssetCache,
   getExportDimensions,
+  loadImageAsset,
   preloadCardAssets,
   renderCardToCanvas,
   renderIntroOutroCanvas,
   renderTransitionComposite,
 } from '@/lib/render/engine';
+import {
+  buildDefaultKineticConfig,
+  getKineticTimelineDuration,
+  prepareKineticCardTiles,
+  renderKineticReelFrameAt,
+} from '@/lib/render/kineticReel';
+import { SAMPLE_RECAP_DATA } from '@/lib/templates/sampleData';
 import { renderMixToAudioBuffer } from '@/lib/audio/synth';
 
 export function sanitizeFilenameSegment(raw: string): string {
@@ -44,9 +54,11 @@ export function buildZipFilename(username: string, ratio: AspectRatio): string {
 export function buildVideoFilename(
   username: string,
   ratio: AspectRatio,
-  ext: 'mp4' | 'webm'
+  ext: 'mp4' | 'webm',
+  mode?: VideoMode
 ): string {
-  return `myrecaps-2026-${sanitizeFilenameSegment(username)}-${RATIO_DIMENSIONS[ratio].fileTag}.${ext}`;
+  const modeTag = mode === 'kinetic' ? '-kinetic' : '';
+  return `myrecaps-2026-${sanitizeFilenameSegment(username)}${modeTag}-${RATIO_DIMENSIONS[ratio].fileTag}.${ext}`;
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -293,12 +305,21 @@ export async function exportRecapVideo(options: {
   video: VideoProjectConfig;
   ratio: AspectRatio;
   customAudioBuffer: AudioBuffer | null;
+  recapData?: GitHubRecapData | null;
   signal?: AbortSignal;
   onProgress?: (p: VideoExportProgress) => void;
 }): Promise<VideoExportResult> {
-  const { cards, video, ratio, customAudioBuffer, signal, onProgress } = options;
-  const { segments, totalDurationSec } = buildTimelineSegments(cards, video);
-  if (segments.length === 0 || totalDurationSec <= 0) {
+  const { cards, video, ratio, customAudioBuffer, recapData, signal, onProgress } = options;
+  const isKinetic = video.mode === 'kinetic';
+  const kineticConfig = isKinetic
+    ? (video.kinetic ?? buildDefaultKineticConfig(recapData ?? SAMPLE_RECAP_DATA))
+    : null;
+
+  const { segments, totalDurationSec } = isKinetic && kineticConfig
+    ? { segments: [] as TimelineSegment[], totalDurationSec: getKineticTimelineDuration(kineticConfig) }
+    : buildTimelineSegments(cards, video);
+
+  if ((!isKinetic && segments.length === 0) || totalDurationSec <= 0) {
     throw new Error('Select at least one card to include in your video.');
   }
 
@@ -307,8 +328,13 @@ export async function exportRecapVideo(options: {
   // 1. Preload every font and image BEFORE touching the encoder
   await ensureFontsLoaded();
   const cache = createAssetCache();
-  const activeCards = segments.map((s) => s.card).filter((c): c is CardDoc => Boolean(c));
+  const activeCards = isKinetic
+    ? cards
+    : segments.map((s) => s.card).filter((c): c is CardDoc => Boolean(c));
   await preloadCardAssets(activeCards, cache);
+  if (kineticConfig?.portraitUrl) {
+    await loadImageAsset(kineticConfig.portraitUrl, cache);
+  }
 
   if (signal?.aborted) throw new Error('Export cancelled.');
 
@@ -343,24 +369,29 @@ export async function exportRecapVideo(options: {
   nextBuf.width = width;
   nextBuf.height = height;
 
-  // 3. WARM-UP PASS: render every scene once before recording so treated images,
+  const kineticTiles = isKinetic ? prepareKineticCardTiles(cards, ratio, cache) : [];
+
+  const renderFrame = (tSec: number) => {
+    if (isKinetic && kineticConfig) {
+      renderKineticReelFrameAt(mainCtx, kineticConfig, width, height, tSec, cache, kineticTiles);
+    } else {
+      renderTimelineFrameAt(mainCtx, prevBuf, nextBuf, segments, video, ratio, width, height, tSec, cache);
+    }
+  };
+
+  // 3. WARM-UP PASS: render key frames once before recording so treated images,
   // font glyphs, and GPU canvas textures are already hot for frame 0!
   onProgress?.({ stage: 'warming', percent: 15, message: 'Warming up renderer caches…' });
-  for (const seg of segments) {
-    renderTimelineFrameAt(
-      mainCtx,
-      prevBuf,
-      nextBuf,
-      segments,
-      video,
-      ratio,
-      width,
-      height,
-      seg.startSec + seg.durationSec * 0.5,
-      cache
-    );
+  if (isKinetic) {
+    for (const frac of [0.1, 0.25, 0.45, 0.72, 0.88, 0]) {
+      renderFrame(totalDurationSec * frac);
+    }
+  } else {
+    for (const seg of segments) {
+      renderFrame(seg.startSec + seg.durationSec * 0.5);
+    }
+    renderFrame(0);
   }
-  renderTimelineFrameAt(mainCtx, prevBuf, nextBuf, segments, video, ratio, width, height, 0, cache);
 
   if (signal?.aborted) throw new Error('Export cancelled.');
 
@@ -421,18 +452,7 @@ export async function exportRecapVideo(options: {
           }
 
           const tSec = f * frameDur;
-          renderTimelineFrameAt(
-            mainCtx,
-            prevBuf,
-            nextBuf,
-            segments,
-            video,
-            ratio,
-            width,
-            height,
-            tSec,
-            cache
-          );
+          renderFrame(tSec);
 
           await videoSource.add(tSec, frameDur);
 
@@ -546,7 +566,7 @@ export async function exportRecapVideo(options: {
 
     const elapsed = (performance.now() - startMs) / 1000;
     const tSec = Math.min(totalDurationSec, elapsed);
-    renderTimelineFrameAt(mainCtx, prevBuf, nextBuf, segments, video, ratio, width, height, tSec, cache);
+    renderFrame(tSec);
 
     const pct = 18 + Math.round((tSec / totalDurationSec) * 78);
     onProgress?.({

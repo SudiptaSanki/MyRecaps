@@ -8,6 +8,7 @@ import type {
   CardEffects,
   CardLayer,
   GitHubRecapData,
+  KineticReelConfig,
   PackId,
   ShapeKind,
   StickerId,
@@ -21,6 +22,7 @@ import { generatePackDeck, getDesignerPack } from '@/lib/templates/packs';
 import { SAMPLE_RECAP_DATA } from '@/lib/templates/sampleData';
 import { STICKER_CATALOG } from '@/lib/render/stickers';
 import { recommendTrackForRecap } from '@/lib/audio/synth';
+import { buildDefaultKineticConfig } from '@/lib/render/kineticReel';
 
 const STORAGE_KEY = 'myrecaps-2026-project-v2';
 
@@ -58,6 +60,7 @@ function buildDefaultVideoConfig(cards: CardDoc[], data: GitHubRecapData, packId
 
   return {
     fps: 30,
+    mode: 'cards',
     intro: {
       enabled: true,
       headline: `@${username}`,
@@ -85,6 +88,7 @@ function buildDefaultVideoConfig(cards: CardDoc[], data: GitHubRecapData, packId
       fadeInSec: 0.6,
       fadeOutSec: 1.2,
     },
+    kinetic: buildDefaultKineticConfig(data),
   };
 }
 
@@ -145,6 +149,8 @@ export interface ProjectState {
   reorderLayer: (cardId: string, layerId: string, direction: 'up' | 'down') => void;
 
   updateVideoConfig: (patch: Partial<VideoProjectConfig>) => void;
+  updateKineticConfig: (patch: Partial<KineticReelConfig>) => void;
+  resetKineticConfig: () => void;
   updateVideoScene: (sceneId: string, patch: Partial<VideoScene>) => void;
   reorderVideoScenes: (fromIndex: number, toIndex: number) => void;
   setCustomAudio: (fileName: string | null, buffer: AudioBuffer | null) => void;
@@ -189,16 +195,21 @@ export const useProjectStore = create<ProjectState>()(
           const saved = (await get(STORAGE_KEY)) as PersistedSnapshot | undefined;
           if (saved && Array.isArray(saved.cards) && saved.cards.length > 0) {
             const packId = saved.activePackId || DEFAULT_PACK;
+            const resolvedData = saved.recapData ?? SAMPLE_RECAP_DATA;
+            const baseVideo =
+              saved.video || buildDefaultVideoConfig(saved.cards, resolvedData, packId);
             setState({
               hydrated: true,
               activePackId: packId,
-              recapData: saved.recapData ?? SAMPLE_RECAP_DATA,
+              recapData: resolvedData,
               cards: saved.cards,
               activeCardId: saved.activeCardId || saved.cards[0].id,
               aspectRatio: saved.aspectRatio || '4:5',
-              video:
-                saved.video ||
-                buildDefaultVideoConfig(saved.cards, saved.recapData ?? SAMPLE_RECAP_DATA, packId),
+              video: {
+                ...baseVideo,
+                mode: baseVideo.mode ?? 'cards',
+                kinetic: baseVideo.kinetic ?? buildDefaultKineticConfig(resolvedData),
+              },
             });
             return;
           }
@@ -255,10 +266,12 @@ export const useProjectStore = create<ProjectState>()(
 
       switchPack: (packId) => {
         const data = getState().recapData ?? SAMPLE_RECAP_DATA;
-        const prevAudio = getState().video.audio;
+        const prevVideo = getState().video;
         const cards = generatePackDeck(packId, data);
         const video = buildDefaultVideoConfig(cards, data, packId);
-        video.audio = prevAudio;
+        video.audio = prevVideo.audio;
+        video.mode = prevVideo.mode ?? 'cards';
+        if (prevVideo.kinetic) video.kinetic = prevVideo.kinetic;
         setState({
           activePackId: packId,
           cards,
@@ -630,6 +643,24 @@ export const useProjectStore = create<ProjectState>()(
 
       updateVideoConfig: (patch) => {
         setState((s) => ({ video: { ...s.video, ...patch } }));
+        schedulePersist(getState());
+      },
+
+      updateKineticConfig: (patch) => {
+        setState((s) => {
+          const base = s.video.kinetic ?? buildDefaultKineticConfig(s.recapData ?? SAMPLE_RECAP_DATA);
+          return { video: { ...s.video, kinetic: { ...base, ...patch } } };
+        });
+        schedulePersist(getState());
+      },
+
+      resetKineticConfig: () => {
+        setState((s) => ({
+          video: {
+            ...s.video,
+            kinetic: buildDefaultKineticConfig(s.recapData ?? SAMPLE_RECAP_DATA),
+          },
+        }));
         schedulePersist(getState());
       },
 

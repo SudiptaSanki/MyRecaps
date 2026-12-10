@@ -30,6 +30,11 @@ export const STICKER_CATALOG: StickerCatalogItem[] = [
   { id: 'check-badge', name: 'Verified Seal', defaultColor: '#A8F0C6', defaultSecondary: '#121211', defaultLabel: 'VERIFIED' },
   { id: 'oval-y2k-frame', name: 'Y2K Capsule', defaultColor: '#FFFDF6', defaultSecondary: '#121211', defaultLabel: 'Y2K' },
   { id: 'arrow-zigzag', name: 'Zigzag Arrow', defaultColor: '#FF8FCB', defaultSecondary: '#121211' },
+  { id: 'ink-flourish', name: 'Calligraphy Flourish', defaultColor: '#171512', defaultSecondary: '#B92B20' },
+  { id: 'wax-seal', name: 'Wax Seal', defaultColor: '#B92B20', defaultSecondary: '#F6E6BA', defaultLabel: '26' },
+  { id: 'hanko-stamp', name: 'Hanko Ink Stamp', defaultColor: '#C81E2B', defaultSecondary: '#F6F1E6', defaultLabel: '2026' },
+  { id: 'brush-swoosh', name: 'Sumi Brush Stroke', defaultColor: '#121111', defaultSecondary: '#C81E2B' },
+  { id: 'quill-nib', name: 'Calligraphy Nib', defaultColor: '#E8C677', defaultSecondary: '#121211' },
 ];
 
 /**
@@ -595,6 +600,195 @@ export function drawStickerVector(
       ctx.lineWidth = lw * 0.7;
       ctx.strokeStyle = strokeColor;
       ctx.stroke();
+      break;
+    }
+
+    case 'ink-flourish': {
+      // Symmetrical calligraphic ornamental divider with central diamond and curled scrolls
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.045);
+      ctx.lineCap = 'round';
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + dir * w * 0.05, cy);
+        ctx.bezierCurveTo(
+          cx + dir * w * 0.22,
+          cy - h * 0.34,
+          cx + dir * w * 0.36,
+          cy + h * 0.28,
+          cx + dir * w * 0.44,
+          cy - h * 0.14
+        );
+        ctx.bezierCurveTo(
+          cx + dir * w * 0.47,
+          cy - h * 0.32,
+          cx + dir * w * 0.34,
+          cy - h * 0.36,
+          cx + dir * w * 0.32,
+          cy - h * 0.12
+        );
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx + dir * w * 0.08, cy + h * 0.06);
+        ctx.quadraticCurveTo(
+          cx + dir * w * 0.24,
+          cy + h * 0.34,
+          cx + dir * w * 0.36,
+          cy + h * 0.18
+        );
+        ctx.stroke();
+      }
+      // Center calligraphic diamond
+      const dr = Math.min(w, h) * 0.14;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - dr);
+      ctx.lineTo(cx + dr * 1.15, cy);
+      ctx.lineTo(cx, cy + dr);
+      ctx.lineTo(cx - dr * 1.15, cy);
+      ctx.closePath();
+      ctx.fillStyle = secondary;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, lw * 0.65);
+      ctx.strokeStyle = primary;
+      ctx.stroke();
+      break;
+    }
+
+    case 'wax-seal': {
+      // Scalloped 18-lobe wax stamp with embossed inner rim
+      const lobes = 18;
+      ctx.beginPath();
+      for (let i = 0; i <= lobes * 6; i++) {
+        const a = (i / (lobes * 6)) * Math.PI * 2;
+        const wob = 0.9 + Math.sin(a * lobes) * 0.055 + Math.cos(a * 5) * 0.02;
+        const rad = r * wob;
+        const px = cx + Math.cos(a) * rad;
+        const py = cy + Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = primary;
+      ctx.fill();
+      ctx.lineWidth = lw * 0.7;
+      ctx.strokeStyle = strokeColor;
+      ctx.stroke();
+
+      // Inner pressed cavity ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.66, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fill();
+      ctx.lineWidth = lw * 0.75;
+      ctx.strokeStyle = secondary;
+      ctx.stroke();
+
+      // Specular rim sheen
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.74, -2.3, -1.1);
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = lw * 0.6;
+      ctx.stroke();
+
+      ctx.fillStyle = secondary;
+      ctx.font = `italic 700 ${Math.round(r * 0.64)}px "Cormorant Garamond", serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((labelText || '26').slice(0, 5), cx, cy + r * 0.03);
+      break;
+    }
+
+    case 'hanko-stamp': {
+      // Carved square ink seal stamp (hanko chop)
+      const side = Math.min(w, h) * 0.82;
+      const left = cx - side / 2;
+      const top = cy - side / 2;
+      const rad = side * 0.08;
+      ctx.beginPath();
+      ctx.roundRect(left, top, side, side, rad);
+      ctx.fillStyle = primary;
+      ctx.fill();
+
+      const inset = side * 0.1;
+      ctx.strokeStyle = secondary;
+      ctx.lineWidth = Math.max(1.5, side * 0.055);
+      ctx.strokeRect(left + inset, top + inset, side - inset * 2, side - inset * 2);
+
+      // Subtle carved notch breaks on frame
+      ctx.fillStyle = primary;
+      ctx.fillRect(cx - side * 0.04, top + inset * 0.5, side * 0.08, inset * 0.9);
+      ctx.fillRect(left + inset * 0.5, cy - side * 0.04, inset * 0.9, side * 0.08);
+
+      ctx.fillStyle = secondary;
+      const text = (labelText || '2026').slice(0, 6);
+      ctx.font = `700 ${Math.round(side * 0.28)}px "Cormorant Garamond", serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, cx, cy + side * 0.02);
+      break;
+    }
+
+    case 'brush-swoosh': {
+      // Sweeping Japanese/calligraphy dry-brush ink stroke
+      ctx.beginPath();
+      ctx.moveTo(w * 0.06, h * 0.62);
+      ctx.bezierCurveTo(w * 0.28, h * 0.26, w * 0.64, h * 0.22, w * 0.94, h * 0.44);
+      ctx.bezierCurveTo(w * 0.72, h * 0.46, w * 0.34, h * 0.56, w * 0.08, h * 0.78);
+      ctx.closePath();
+      ctx.fillStyle = primary;
+      ctx.fill();
+
+      // Secondary dry-bristle accent streaks
+      ctx.strokeStyle = secondary;
+      ctx.lineWidth = Math.max(1.5, h * 0.05);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.14, h * 0.74);
+      ctx.quadraticCurveTo(w * 0.52, h * 0.46, w * 0.9, h * 0.55);
+      ctx.stroke();
+
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = Math.max(1, h * 0.035);
+      ctx.beginPath();
+      ctx.moveTo(w * 0.62, h * 0.34);
+      ctx.lineTo(w * 0.96, h * 0.39);
+      ctx.stroke();
+      break;
+    }
+
+    case 'quill-nib': {
+      // Fountain pen / calligraphy nib
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r * 0.95); // sharp tip
+      ctx.quadraticCurveTo(cx + r * 0.64, cy - r * 0.05, cx + r * 0.38, cy + r * 0.62);
+      ctx.lineTo(cx + r * 0.44, cy + r * 0.9);
+      ctx.lineTo(cx - r * 0.44, cy + r * 0.9);
+      ctx.lineTo(cx - r * 0.38, cy + r * 0.62);
+      ctx.quadraticCurveTo(cx - r * 0.64, cy - r * 0.05, cx, cy - r * 0.95);
+      ctx.closePath();
+      ctx.fillStyle = primary;
+      ctx.fill();
+      ctx.lineWidth = lw * 0.85;
+      ctx.strokeStyle = strokeColor;
+      ctx.stroke();
+
+      // Center slit from tip to breather hole
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r * 0.92);
+      ctx.lineTo(cx, cy - r * 0.02);
+      ctx.stroke();
+
+      // Breather heart/circle hole
+      ctx.beginPath();
+      ctx.arc(cx, cy + r * 0.04, r * 0.12, 0, Math.PI * 2);
+      ctx.fillStyle = secondary;
+      ctx.fill();
+      ctx.stroke();
+
+      // Engraving collar band
+      ctx.fillStyle = secondary;
+      ctx.fillRect(cx - r * 0.36, cy + r * 0.54, r * 0.72, r * 0.16);
       break;
     }
   }

@@ -44,6 +44,7 @@ export function ExportShareModal({
   onClose,
 }: ExportShareModalProps) {
   const video = useProjectStore((s) => s.video);
+  const recapData = useProjectStore((s) => s.recapData);
   const customAudioBuffer = useProjectStore((s) => s.customAudioBuffer);
 
   const [highRes, setHighRes] = useState(false);
@@ -109,10 +110,11 @@ export function ExportShareModal({
         video,
         ratio,
         customAudioBuffer,
+        recapData,
         signal: controller.signal,
         onProgress: (p) => setVideoProgress(p),
       });
-      const filename = buildVideoFilename(username, ratio, result.ext);
+      const filename = buildVideoFilename(username, ratio, result.ext, video.mode);
       triggerBlobDownload(result.blob, filename);
       setDoneMsg(
         `Downloaded ${filename} (${(result.blob.size / 1024 / 1024).toFixed(2)} MB · ${result.durationSec.toFixed(1)}s)`
@@ -238,7 +240,7 @@ export function ExportShareModal({
             >
               <span className="inline-flex items-center gap-2">
                 <Film size={16} />
-                Export &amp; download animated video (MP4 / WebM)
+                Export {video.mode === 'kinetic' ? 'Kinetic Reel' : 'Card Slideshow'} video (MP4 / WebM)
               </span>
               <span className="font-mono-ui text-[11px] text-[#D6FF38]">30 FPS</span>
             </button>
