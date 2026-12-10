@@ -197,6 +197,28 @@ export function drawTextLayer(
       ctx.strokeStyle = layer.strokeColor ?? '#121211';
       ctx.lineJoin = 'round';
       ctx.strokeText(line, anchorX, y);
+    } else if (layer.fillStyle === 'gold-crimson') {
+      const grad = ctx.createLinearGradient(0, y, 0, y + fontSize);
+      grad.addColorStop(0.0, '#FFF2C6');
+      grad.addColorStop(0.38, '#F6C87D');
+      grad.addColorStop(0.75, '#E4523A');
+      grad.addColorStop(1.0, '#B91C1C');
+
+      // Deep offset shadow
+      ctx.save();
+      ctx.fillStyle = '#0D0807';
+      for (let s = 5; s >= 1; s--) {
+        ctx.fillText(line, anchorX + s * 1.2 * scale, y + s * 1.2 * scale);
+      }
+      ctx.restore();
+
+      ctx.fillStyle = grad;
+      ctx.fillText(line, anchorX, y);
+
+      ctx.lineWidth = Math.max(2, (layer.strokeWidth ?? 3) * scale);
+      ctx.strokeStyle = layer.strokeColor ?? '#0D0807';
+      ctx.lineJoin = 'round';
+      ctx.strokeText(line, anchorX, y);
     } else if (layer.fillStyle === 'outline') {
       ctx.lineWidth = Math.max(2, (layer.strokeWidth ?? 3) * scale);
       ctx.strokeStyle = layer.strokeColor ?? layer.color;

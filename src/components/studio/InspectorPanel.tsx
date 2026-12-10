@@ -5,10 +5,13 @@ import {
   AlignRight,
   ArrowDown,
   ArrowUp,
+  CheckCircle2,
   Eye,
   EyeOff,
+  Github,
   ImagePlus,
   Layers,
+  Loader2,
   Palette,
   Plus,
   Sliders,
@@ -25,6 +28,7 @@ import type {
   FontFamilyId,
   ImageLayer,
   ImageTreatment,
+  PackId,
   ShapeKind,
   TextFillStyle,
   TextLayer,
@@ -32,6 +36,10 @@ import type {
 import { CARD_FONTS } from '@/lib/render/fonts';
 import { STICKER_CATALOG } from '@/lib/render/stickers';
 import { getTemplateMeta } from '@/lib/templates/catalog';
+import { DESIGNER_PACKS } from '@/lib/templates/packs';
+import { SAMPLE_PORTRAITS } from '@/lib/templates/sampleData';
+import { parseGitHubInput } from '@/lib/github/validate';
+import { fetchGitHubRecapData, GitHubFetchError } from '@/lib/github/client';
 import { useProjectStore } from '@/lib/store/projectStore';
 
 type InspectorTab = 'text' | 'template' | 'media' | 'stickers' | 'effects' | 'layers';
@@ -41,7 +49,6 @@ interface InspectorPanelProps {
   ratio: AspectRatio;
   selectedLayerId: string | null;
   onOpenAiPrompt: () => void;
-  focusTabSignal?: number;
 }
 
 const SWATCHES = [
@@ -49,14 +56,14 @@ const SWATCHES = [
   '#FFFDF6',
   '#F2ECE1',
   '#FF4A12',
-  '#D6FF38',
-  '#29C7D9',
-  '#FF8FCB',
-  '#FFA51F',
-  '#D2122E',
-  '#1D4ED8',
-  '#82D9B4',
-  '#111418',
+  '#D9FF9E',
+  '#78D9BC',
+  '#FF4FA8',
+  '#E4523A',
+  '#F6C87D',
+  '#2F55C8',
+  '#FADBE8',
+  '#3B4275',
 ];
 
 const PATTERNS: Array<{ id: BackgroundPattern; label: string }> = [
@@ -85,10 +92,19 @@ export function InspectorPanel({
   onOpenAiPrompt,
 }: InspectorPanelProps) {
   const [tab, setTab] = useState<InspectorTab>('text');
+  const [quickGhInput, setQuickGhInput] = useState('');
+  const [quickGhLoading, setQuickGhLoading] = useState(false);
+  const [quickGhError, setQuickGhError] = useState<string | null>(null);
+  const quickGhInputRef = useRef<HTMLInputElement | null>(null);
+
   const bgFileRef = useRef<HTMLInputElement | null>(null);
   const pngFileRef = useRef<HTMLInputElement | null>(null);
   const replaceImgRef = useRef<HTMLInputElement | null>(null);
 
+  const recapData = useProjectStore((s) => s.recapData);
+  const activePackId = useProjectStore((s) => s.activePackId);
+  const loadFromGitHub = useProjectStore((s) => s.loadFromGitHub);
+  const switchPack = useProjectStore((s) => s.switchPack);
   const setSelectedLayerId = useProjectStore((s) => s.setSelectedLayerId);
   const updateCardBackground = useProjectStore((s) => s.updateCardBackground);
   const updateCardEffects = useProjectStore((s) => s.updateCardEffects);
@@ -101,10 +117,37 @@ export function InspectorPanel({
   const deleteLayer = useProjectStore((s) => s.deleteLayer);
   const reorderLayer = useProjectStore((s) => s.reorderLayer);
 
+  const isSample = recapData?.isSample ?? true;
   const templateMeta = getTemplateMeta(card.templateId);
   const selectedLayer: CardLayer | undefined = card.layers.find((l) => l.id === selectedLayerId);
   const textLayers = card.layers.filter((l): l is TextLayer => l.type === 'text');
   const imageLayers = card.layers.filter((l): l is ImageLayer => l.type === 'image');
+
+  const handleQuickGitHubSync = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setQuickGhError(null);
+    const parsed = parseGitHubInput(quickGhInput);
+    if (!parsed.ok) {
+      setQuickGhError(parsed.error);
+      return;
+    }
+    setQuickGhLoading(true);
+    try {
+      const data = await fetchGitHubRecapData(parsed.username);
+      loadFromGitHub(data, activePackId);
+      setQuickGhInput('');
+    } catch (err) {
+      if (err instanceof GitHubFetchError) setQuickGhError(err.message);
+      else setQuickGhError('Could not load GitHub profile. Try again.');
+    } finally {
+      setQuickGhLoading(false);
+    }
+  };
+
+  const focusGitHubConnect = () => {
+    setTab('text');
+    setTimeout(() => quickGhInputRef.current?.focus(), 40);
+  };
 
   const readFileAsDataUrl = (file: File, onLoaded: (url: string) => void) => {
     const reader = new FileReader();
@@ -116,7 +159,7 @@ export function InspectorPanel({
 
   const tabs: Array<{ id: InspectorTab; label: string; icon: typeof Type }> = [
     { id: 'text', label: 'Text', icon: Type },
-    { id: 'template', label: 'Style', icon: Palette },
+    { id: 'template', label: 'Packs', icon: Palette },
     { id: 'media', label: 'Images', icon: ImagePlus },
     { id: 'stickers', label: 'Stickers', icon: Sticker },
     { id: 'effects', label: 'Effects', icon: Sliders },
@@ -152,12 +195,60 @@ export function InspectorPanel({
       <div className="flex-1 overflow-y-auto studio-scroll p-4 space-y-5">
         {/* TEXT & COPY TAB */}
         {tab === 'text' && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
+          <div className="space-y-4">
+            {/* INLINE GITHUB AUTO-FILL BANNER — solves manual one-by-one editing confusion! */}
+            {isSample ? (
+              <form
+                onSubmit={handleQuickGitHubSync}
+                className="bg-[#141413] text-[#F1EEE7] rounded-[8px] p-3.5 space-y-2.5 border border-[#121211]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold">
+                    <Github size={14} className="text-[#D9FF9E]" />
+                    <span>GitHub not connected (using sample text)</span>
+                  </div>
+                </div>
+                <p className="text-[11.5px] text-[#B5B0A6] leading-snug">
+                  Connect your GitHub username or profile URL to auto-fill every background name, stat, repo, and avatar across all cards — or type manually below.
+                </p>
+                <div className="flex gap-1.5">
+                  <input
+                    ref={quickGhInputRef}
+                    type="text"
+                    value={quickGhInput}
+                    onChange={(e) => {
+                      setQuickGhInput(e.target.value);
+                      if (quickGhError) setQuickGhError(null);
+                    }}
+                    disabled={quickGhLoading}
+                    placeholder="username or github.com/user"
+                    className="flex-1 min-w-0 h-9 px-2.5 bg-[#232320] text-[#F1EEE7] placeholder:text-[#86827A] border border-[rgba(241,238,231,0.2)] rounded-[5px] text-[12px] font-mono-ui"
+                  />
+                  <button
+                    type="submit"
+                    disabled={quickGhLoading}
+                    className="btn-primary h-9 px-3 text-[12px] shrink-0 inline-flex items-center gap-1"
+                  >
+                    {quickGhLoading ? <Loader2 size={13} className="animate-spin" /> : 'Auto-fill'}
+                  </button>
+                </div>
+                {quickGhError && <p className="text-[11px] text-[#FCA5A5]">{quickGhError}</p>}
+              </form>
+            ) : (
+              <div className="bg-[#ECFDF5] border border-[#15803D]/40 text-[#14532D] rounded-[8px] px-3 py-2.5 flex items-center justify-between gap-2 text-[12px]">
+                <span className="inline-flex items-center gap-1.5 font-medium truncate">
+                  <CheckCircle2 size={14} className="shrink-0" />
+                  Synced from GitHub (@{recapData?.profile.username})
+                </span>
+                <span className="text-[11px] text-[#166534] shrink-0">Edit any line below</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-1">
               <div>
                 <h3 className="text-[14px] font-semibold">Headings &amp; text layers</h3>
                 <p className="text-[12px] text-[#4B4944]">
-                  Edit every heading, subheading, stat, or background display word.
+                  Edit any heading, subheading, stat, or background display word.
                 </p>
               </div>
               <button
@@ -170,10 +261,16 @@ export function InspectorPanel({
               </button>
             </div>
 
-            {/* Quick-edit list of every text layer on the card */}
+            {/* Quick-edit list of every text layer with inline GitHub sync indicator */}
             <div className="space-y-2.5">
               {textLayers.map((tl) => {
                 const isSel = tl.id === selectedLayerId;
+                const isAutoBindable =
+                  tl.role === 'bg-display' ||
+                  tl.role === 'heading' ||
+                  tl.role === 'stat' ||
+                  tl.role === 'footer';
+
                 return (
                   <div
                     key={tl.id}
@@ -184,21 +281,35 @@ export function InspectorPanel({
                         : 'bg-[#E6E2D9]/60 border-[rgba(18,18,17,0.12)] hover:border-[rgba(18,18,17,0.3)]'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[11px] font-mono-ui font-semibold text-[#4B4944]">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[11px] font-mono-ui font-semibold text-[#4B4944] truncate">
                         {tl.name}
                       </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          updateLayer(card.id, tl.id, { visible: !tl.visible });
-                        }}
-                        aria-label={tl.visible ? 'Hide layer' : 'Show layer'}
-                        className="text-[#4B4944] hover:text-[#121211]"
-                      >
-                        {tl.visible ? <Eye size={13} /> : <EyeOff size={13} />}
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isSample && isAutoBindable && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              focusGitHubConnect();
+                            }}
+                            className="text-[10px] font-mono-ui text-[#C43408] hover:underline"
+                          >
+                            Connect GitHub
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateLayer(card.id, tl.id, { visible: !tl.visible });
+                          }}
+                          aria-label={tl.visible ? 'Hide layer' : 'Show layer'}
+                          className="text-[#4B4944] hover:text-[#121211]"
+                        >
+                          {tl.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                        </button>
+                      </div>
                     </div>
                     <textarea
                       rows={tl.content.includes('\n') || tl.content.length > 36 ? 2 : 1}
@@ -292,6 +403,7 @@ export function InspectorPanel({
                     >
                       <option value="solid">Solid ink</option>
                       <option value="chrome">Y2K Chrome</option>
+                      <option value="gold-crimson">Gold-to-Crimson</option>
                       <option value="extrude">3D Extrude</option>
                       <option value="outline">Outline stroke</option>
                     </select>
@@ -352,8 +464,8 @@ export function InspectorPanel({
                   </label>
                   <input
                     type="range"
-                    min={-45}
-                    max={45}
+                    min={-90}
+                    max={90}
                     value={selectedLayer.rotation}
                     onChange={(e) =>
                       updateLayer(card.id, selectedLayer.id, { rotation: Number(e.target.value) })
@@ -366,11 +478,50 @@ export function InspectorPanel({
           </div>
         )}
 
-        {/* TEMPLATE & BACKGROUND STYLE TAB */}
+        {/* PACKS & STYLE TAB */}
         {tab === 'template' && (
           <div className="space-y-5">
-            {/* Template-Specific Custom Controls */}
-            {templateMeta.options.length > 0 && (
+            {/* Switch Entire 7-Card Video Pack */}
+            <div className="space-y-2 pb-4 border-b border-[rgba(18,18,17,0.14)]">
+              <div className="text-[13px] font-semibold">Switch full 7-card video pack</div>
+              <p className="text-[12px] text-[#4B4944]">
+                Apply a different designer theme across all cards while keeping your GitHub profile.
+              </p>
+              <div className="space-y-1.5">
+                {DESIGNER_PACKS.map((pack) => {
+                  const active = activePackId === pack.id;
+                  return (
+                    <button
+                      key={pack.id}
+                      type="button"
+                      onClick={() => switchPack(pack.id as PackId)}
+                      className={`w-full p-2.5 rounded-[6px] border text-left flex items-center justify-between gap-2 transition-colors ${
+                        active
+                          ? 'bg-white border-[#FF4A12] ring-1 ring-[#FF4A12]'
+                          : 'bg-[#E6E2D9]/60 border-[rgba(18,18,17,0.14)] hover:bg-white'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[12.5px] font-semibold truncate">{pack.name}</div>
+                        <div className="text-[11px] text-[#4B4944] truncate">{pack.vibe}</div>
+                      </div>
+                      <span className="flex items-center -space-x-1 shrink-0">
+                        {pack.palettePreview.map((hex, idx) => (
+                          <span
+                            key={idx}
+                            className="w-3.5 h-3.5 rounded-full border border-[#121211]/40"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Template-Specific Custom Controls (for Y2K Hardware Mix cards) */}
+            {card.packId === 'y2k-hardware' && templateMeta.options.length > 0 && (
               <div className="space-y-3 pb-4 border-b border-[rgba(18,18,17,0.14)]">
                 <div className="text-[13px] font-semibold">
                   {templateMeta.artDirection} options
@@ -411,7 +562,7 @@ export function InspectorPanel({
             {/* Background Color */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-[13px] font-semibold">Background color</label>
+                <label className="text-[13px] font-semibold">Card background color</label>
                 <input
                   type="color"
                   value={card.background.color}
@@ -597,10 +748,10 @@ export function InspectorPanel({
               )}
             </div>
 
-            {/* Active Image Layers Controls */}
+            {/* Active Image Layers Controls + Sample CC0 Portrait Swapper */}
             {imageLayers.length > 0 && (
               <div className="space-y-3 pt-4 border-t border-[rgba(18,18,17,0.14)]">
-                <div className="text-[13px] font-semibold">Card image layers</div>
+                <div className="text-[13px] font-semibold">Card photo / portrait layers</div>
                 <input
                   ref={replaceImgRef}
                   type="file"
@@ -625,8 +776,8 @@ export function InspectorPanel({
                         : 'bg-[#E6E2D9]/60 border-[rgba(18,18,17,0.14)]'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12px] font-semibold">{il.name}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] font-semibold truncate">{il.name}</span>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -634,10 +785,33 @@ export function InspectorPanel({
                           setSelectedLayerId(il.id);
                           replaceImgRef.current?.click();
                         }}
-                        className="text-[11px] font-mono-ui underline"
+                        className="text-[11px] font-mono-ui underline shrink-0"
                       >
-                        Replace image
+                        Upload photo
                       </button>
+                    </div>
+
+                    {/* Quick swap between CC0 sample portraits or GitHub avatar */}
+                    <div className="space-y-1">
+                      <span className="text-[11px] text-[#4B4944] block">Quick portrait presets (CC0)</span>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {SAMPLE_PORTRAITS.map((sp) => (
+                          <button
+                            key={sp.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              updateLayer(card.id, il.id, { src: sp.src });
+                            }}
+                            title={sp.label}
+                            className={`h-11 overflow-hidden rounded-[4px] border-2 ${
+                              il.src === sp.src ? 'border-[#FF4A12]' : 'border-transparent'
+                            }`}
+                          >
+                            <img src={sp.src} alt={sp.label} className="w-full h-full object-cover" />
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -671,7 +845,7 @@ export function InspectorPanel({
                           <option value="rect">Square print</option>
                           <option value="circle">Circle</option>
                           <option value="arch">Arch</option>
-                          <option value="blob">Cutout blob</option>
+                          <option value="blob">Scallop cutout</option>
                         </select>
                       </div>
                     </div>
@@ -698,7 +872,7 @@ export function InspectorPanel({
             )}
 
             <p className="text-[11px] text-[#78746C] leading-relaxed">
-              You are responsible for holding rights to any images you upload. All uploaded images stay inside your browser.
+              Sample portraits are open-licensed CC0 photography. You are responsible for holding rights to any custom images you upload; all uploads remain locally in your browser.
             </p>
           </div>
         )}
@@ -752,7 +926,6 @@ export function InspectorPanel({
               </div>
             </div>
 
-            {/* Selected Sticker / Shape Color Controls */}
             {selectedLayer && (selectedLayer.type === 'sticker' || selectedLayer.type === 'shape') && (
               <div className="pt-4 border-t border-[rgba(18,18,17,0.14)] space-y-3">
                 <div className="text-[12px] font-mono-ui font-semibold text-[#4B4944]">

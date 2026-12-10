@@ -45,7 +45,8 @@ export function InteractiveStage({
     };
 
     draw();
-    Promise.all([ensureFontsLoaded(), preloadCardAssets([card], sharedAssetCache)]).then(draw);
+    preloadCardAssets([card], sharedAssetCache).then(draw);
+    ensureFontsLoaded().then(draw);
     return () => {
       cancelled = true;
     };

@@ -13,8 +13,9 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react';
-import type { AspectRatio, TemplateId } from '@/types/recap';
+import type { AspectRatio, PackId, TemplateId } from '@/types/recap';
 import { TEMPLATE_CATALOG } from '@/lib/templates/catalog';
+import { DESIGNER_PACKS } from '@/lib/templates/packs';
 import { useProjectStore } from '@/lib/store/projectStore';
 import { InteractiveStage } from '@/components/studio/InteractiveStage';
 import { InspectorPanel } from '@/components/studio/InspectorPanel';
@@ -25,11 +26,13 @@ import { CardCanvas } from '@/components/shared/CardCanvas';
 
 export function StudioPage() {
   const recapData = useProjectStore((s) => s.recapData);
+  const activePackId = useProjectStore((s) => s.activePackId);
   const cards = useProjectStore((s) => s.cards);
   const activeCardId = useProjectStore((s) => s.activeCardId);
   const selectedLayerId = useProjectStore((s) => s.selectedLayerId);
   const aspectRatio = useProjectStore((s) => s.aspectRatio);
 
+  const switchPack = useProjectStore((s) => s.switchPack);
   const setAspectRatio = useProjectStore((s) => s.setAspectRatio);
   const setActiveCardId = useProjectStore((s) => s.setActiveCardId);
   const setSelectedLayerId = useProjectStore((s) => s.setSelectedLayerId);
@@ -41,6 +44,7 @@ export function StudioPage() {
 
   const [mode, setMode] = useState<'cards' | 'video'>('cards');
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const [addFromPackId, setAddFromPackId] = useState<PackId>(activePackId);
   const [showAiPrompt, setShowAiPrompt] = useState(false);
   const [showExport, setShowExport] = useState(false);
 
@@ -93,6 +97,23 @@ export function StudioPage() {
               {recapData?.isSample ? 'Sample data (editable)' : 'Live GitHub data'}
             </div>
           </div>
+
+          <select
+            aria-label="Active designer video pack"
+            value={activePackId}
+            onChange={(e) => {
+              const p = e.target.value as PackId;
+              switchPack(p);
+              setAddFromPackId(p);
+            }}
+            className="hidden xl:block h-8 px-2.5 bg-white border border-[rgba(18,18,17,0.2)] rounded-[6px] text-[12px] font-medium max-w-[190px]"
+          >
+            {DESIGNER_PACKS.map((pack) => (
+              <option key={pack.id} value={pack.id}>
+                Pack: {pack.name}
+              </option>
+            ))}
+          </select>
 
           <Link
             href="/create"
@@ -277,24 +298,37 @@ export function StudioPage() {
               </button>
 
               {showAddMenu && (
-                <div className="fixed lg:static inset-x-4 bottom-4 lg:mt-2 z-40 bg-[#F1EEE7] border border-[#121211] rounded-[8px] p-2 shadow-xl space-y-1 max-h-64 overflow-y-auto studio-scroll">
-                  <div className="px-2 py-1 text-[11px] font-mono-ui text-[#4B4944]">
-                    Pick a template to add
-                  </div>
-                  {TEMPLATE_CATALOG.map((meta) => (
-                    <button
-                      key={meta.id}
-                      type="button"
-                      onClick={() => {
-                        addTemplateCard(meta.id as TemplateId);
-                        setShowAddMenu(false);
-                      }}
-                      className="w-full text-left px-2 py-1.5 rounded hover:bg-[#E6E2D9] text-[12px]"
+                <div className="fixed lg:static inset-x-4 bottom-4 lg:mt-2 z-40 bg-[#F1EEE7] border border-[#121211] rounded-[8px] p-2.5 shadow-xl space-y-2 max-h-80 overflow-y-auto studio-scroll">
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-mono-ui text-[#4B4944] uppercase">From pack</div>
+                    <select
+                      value={addFromPackId}
+                      onChange={(e) => setAddFromPackId(e.target.value as PackId)}
+                      className="w-full h-8 px-2 bg-white border border-[rgba(18,18,17,0.2)] rounded text-[11px]"
                     >
-                      <div className="font-medium">{meta.name}</div>
-                      <div className="text-[10px] text-[#78746C]">{meta.artDirection}</div>
-                    </button>
-                  ))}
+                      {DESIGNER_PACKS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-0.5">
+                    {TEMPLATE_CATALOG.map((meta) => (
+                      <button
+                        key={meta.id}
+                        type="button"
+                        onClick={() => {
+                          addTemplateCard(meta.id as TemplateId, addFromPackId);
+                          setShowAddMenu(false);
+                        }}
+                        className="w-full text-left px-2 py-1.5 rounded hover:bg-[#E6E2D9] text-[12px]"
+                      >
+                        <div className="font-medium">{meta.name}</div>
+                        <div className="text-[10px] text-[#78746C]">{meta.category}</div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

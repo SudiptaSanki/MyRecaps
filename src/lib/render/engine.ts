@@ -546,95 +546,13 @@ export function renderCardToCanvas(
       }
 
       ctx.save();
+      if (layer.blendMode) {
+        ctx.globalCompositeOperation = layer.blendMode;
+      }
       drawClipPath(ctx, layer.clipShape, lw, lh, radius);
       ctx.clip();
 
-      if (layer.src === 'procedural:y2k-avatar') {
-        // Synchronous procedural Y2K cyber-visor portrait graphic (zero decode lag)
-        const bgGrad = ctx.createLinearGradient(0, 0, lw, lh);
-        bgGrad.addColorStop(0, '#1B2432');
-        bgGrad.addColorStop(1, '#0F131A');
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, lw, lh);
-
-        // Halftone dot backdrop
-        ctx.fillStyle = 'rgba(241,238,231,0.13)';
-        const dotStep = Math.max(8, Math.round(lw / 20));
-        for (let dy = dotStep / 2; dy < lh; dy += dotStep) {
-          for (let dx = dotStep / 2; dx < lw; dx += dotStep) {
-            ctx.beginPath();
-            ctx.arc(dx, dy, Math.max(1.2, dotStep * 0.14), 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-
-        // Orbit ring
-        ctx.strokeStyle = card.accentColor;
-        ctx.lineWidth = Math.max(2, lw * 0.012);
-        ctx.setLineDash([lw * 0.035, lw * 0.022]);
-        ctx.beginPath();
-        ctx.arc(lw * 0.5, lh * 0.5, Math.min(lw, lh) * 0.4, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        const inkW = Math.max(2.5, lw * 0.015);
-        ctx.strokeStyle = '#121211';
-        ctx.lineWidth = inkW;
-
-        // Shoulders
-        ctx.fillStyle = card.accentColor;
-        ctx.beginPath();
-        ctx.ellipse(lw * 0.5, lh * 0.94, lw * 0.36, lh * 0.25, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Neck
-        ctx.fillStyle = '#F2ECE1';
-        ctx.fillRect(lw * 0.41, lh * 0.6, lw * 0.18, lh * 0.14);
-        ctx.strokeRect(lw * 0.41, lh * 0.6, lw * 0.18, lh * 0.14);
-
-        // Head capsule
-        ctx.beginPath();
-        ctx.roundRect(lw * 0.28, lh * 0.24, lw * 0.44, lh * 0.41, lw * 0.12);
-        ctx.fillStyle = '#F2ECE1';
-        ctx.fill();
-        ctx.stroke();
-
-        // Iridescent Y2K Visor
-        const visorGrad = ctx.createLinearGradient(lw * 0.24, 0, lw * 0.76, 0);
-        visorGrad.addColorStop(0, '#D6FF38');
-        visorGrad.addColorStop(0.5, '#29C7D9');
-        visorGrad.addColorStop(1, '#FF8FCB');
-        ctx.beginPath();
-        ctx.roundRect(lw * 0.24, lh * 0.35, lw * 0.52, lh * 0.15, lw * 0.035);
-        ctx.fillStyle = visorGrad;
-        ctx.fill();
-        ctx.stroke();
-
-        // Specular streak on visor
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = Math.max(2, lw * 0.014);
-        ctx.beginPath();
-        ctx.moveTo(lw * 0.3, lh * 0.39);
-        ctx.lineTo(lw * 0.48, lh * 0.39);
-        ctx.stroke();
-
-        // Small smile
-        ctx.strokeStyle = '#121211';
-        ctx.lineWidth = inkW;
-        ctx.beginPath();
-        ctx.arc(lw * 0.5, lh * 0.54, lw * 0.07, 0.2, Math.PI - 0.2);
-        ctx.stroke();
-
-        // Corner pass stamp
-        ctx.fillStyle = '#121211';
-        ctx.fillRect(lw * 0.05, lh * 0.05, lw * 0.27, lh * 0.08);
-        ctx.fillStyle = '#D6FF38';
-        ctx.font = fontSpec('Martian Mono', 700, lw * 0.042);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('DEV // 26', lw * 0.185, lh * 0.092);
-      } else if (raw) {
+      if (raw) {
         const treated = getTreatedImage(
           raw,
           layer.src,

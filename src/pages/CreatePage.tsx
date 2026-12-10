@@ -5,7 +5,9 @@ import { Navbar } from '@/components/shared/Navbar';
 import { Footer } from '@/components/shared/Footer';
 import { parseGitHubInput } from '@/lib/github/validate';
 import { fetchGitHubRecapData, GitHubFetchError, type FetchStage } from '@/lib/github/client';
+import { DESIGNER_PACKS } from '@/lib/templates/packs';
 import { useProjectStore } from '@/lib/store/projectStore';
+import type { PackId } from '@/types/recap';
 
 const STAGE_LABELS: Record<FetchStage, string> = {
   profile: 'Fetching GitHub profile details…',
@@ -17,9 +19,11 @@ const STAGE_LABELS: Record<FetchStage, string> = {
 
 export function CreatePage() {
   const [, navigate] = useLocation();
+  const activePackId = useProjectStore((s) => s.activePackId);
   const loadFromGitHub = useProjectStore((s) => s.loadFromGitHub);
-  const startSampleDeck = useProjectStore((s) => s.startSampleDeck);
+  const startFromPack = useProjectStore((s) => s.startFromPack);
 
+  const [selectedPack, setSelectedPack] = useState<PackId>(activePackId);
   const [mode, setMode] = useState<'username' | 'url'>('username');
   const [inputValue, setInputValue] = useState('');
   const [showToken, setShowToken] = useState(false);
@@ -50,7 +54,7 @@ export function CreatePage() {
         token: patToken.trim() || undefined,
         onStage: (st) => setLoadingStage(st),
       });
-      loadFromGitHub(data);
+      loadFromGitHub(data, selectedPack);
       navigate('/studio');
     } catch (err) {
       if (err instanceof GitHubFetchError) {
@@ -65,7 +69,7 @@ export function CreatePage() {
   };
 
   const handleStartWithDefaults = () => {
-    startSampleDeck();
+    startFromPack(selectedPack);
     navigate('/studio');
   };
 
@@ -139,6 +143,33 @@ export function CreatePage() {
               <p className="text-[12px] text-[#4B4944]">
                 Only valid personal GitHub usernames or <code className="font-mono-ui">github.com/username</code> links are accepted.
               </p>
+            </div>
+
+            {/* Starting Designer Video Pack Picker */}
+            <div className="space-y-2 border-t border-[rgba(18,18,17,0.12)] pt-4">
+              <label className="block text-[13px] font-medium">
+                Choose your starting 7-card video pack (switch anytime)
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {DESIGNER_PACKS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedPack(p.id)}
+                    className={`h-9 px-2.5 text-[12px] rounded-[6px] border text-left flex items-center gap-2 transition-colors ${
+                      selectedPack === p.id
+                        ? 'bg-[#121211] text-[#F1EEE7] border-[#121211] font-medium'
+                        : 'bg-[#F1EEE7] border-[rgba(18,18,17,0.18)] text-[#121211]'
+                    }`}
+                  >
+                    <span
+                      className="w-3 h-3 rounded-full shrink-0 border border-black/25"
+                      style={{ backgroundColor: p.palettePreview[1] }}
+                    />
+                    <span className="truncate">{p.name}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Optional Local-Only GitHub Token for Private Counts / Higher Rate Limit */}

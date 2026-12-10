@@ -4,6 +4,7 @@ import { Navbar } from '@/components/shared/Navbar';
 import { Footer } from '@/components/shared/Footer';
 import { useProjectStore } from '@/lib/store/projectStore';
 import { BUNDLED_TRACKS } from '@/lib/audio/synth';
+import { SAMPLE_PORTRAITS } from '@/lib/templates/sampleData';
 
 export function PrivacyPage() {
   const clearLocalData = useProjectStore((s) => s.clearLocalData);
@@ -65,6 +66,14 @@ export function PrivacyPage() {
             {BUNDLED_TRACKS.map((tr) => (
               <div key={tr.id} className="text-[#4B4944]">
                 <span className="font-medium text-[#121211]">{tr.name}</span> — {tr.licenseNote}
+              </div>
+            ))}
+          </div>
+          <div className="bg-[#E6E2D9] border border-[rgba(18,18,17,0.14)] rounded-[8px] p-4 space-y-2 text-[13px]">
+            <div className="font-semibold">Bundled sample photography (CC0 Public Domain)</div>
+            {SAMPLE_PORTRAITS.map((sp) => (
+              <div key={sp.id} className="text-[#4B4944]">
+                <span className="font-medium text-[#121211]">{sp.label}</span> — {sp.credit}
               </div>
             ))}
           </div>

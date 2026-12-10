@@ -8,6 +8,7 @@ import type {
   CardEffects,
   CardLayer,
   GitHubRecapData,
+  PackId,
   ShapeKind,
   StickerId,
   TemplateId,
@@ -15,14 +16,15 @@ import type {
   VideoProjectConfig,
   VideoScene,
 } from '@/types/recap';
-import { generateRecapCards } from '@/lib/recap/generator';
 import { getTemplateMeta } from '@/lib/templates/catalog';
+import { generatePackDeck, getDesignerPack } from '@/lib/templates/packs';
 import { SAMPLE_RECAP_DATA } from '@/lib/templates/sampleData';
 import { STICKER_CATALOG } from '@/lib/render/stickers';
 
-const STORAGE_KEY = 'myrecaps-2026-project-v1';
+const STORAGE_KEY = 'myrecaps-2026-project-v2';
 
-function buildDefaultVideoConfig(cards: CardDoc[], username: string): VideoProjectConfig {
+function buildDefaultVideoConfig(cards: CardDoc[], username: string, packId: PackId): VideoProjectConfig {
+  const pack = getDesignerPack(packId);
   const transitions: TransitionStyle[] = [
     'slide-left',
     'zoom-in',
@@ -48,18 +50,18 @@ function buildDefaultVideoConfig(cards: CardDoc[], username: string): VideoProje
       enabled: true,
       headline: `@${username}`,
       subline: '2026 DEVELOPER RECAP',
-      bgColor: '#121211',
-      inkColor: '#F1EEE7',
-      accentColor: '#D6FF38',
+      bgColor: pack.introColors.bg,
+      inkColor: pack.introColors.ink,
+      accentColor: pack.introColors.accent,
       durationSec: 2.2,
     },
     outro: {
       enabled: true,
       headline: 'SEE YOU IN 2027',
       subline: `github.com/${username} · myrecaps`,
-      bgColor: '#121211',
-      inkColor: '#F1EEE7',
-      accentColor: '#FF4A12',
+      bgColor: pack.outroColors.bg,
+      inkColor: pack.outroColors.ink,
+      accentColor: pack.outroColors.accent,
       durationSec: 2.4,
     },
     scenes,
@@ -75,6 +77,7 @@ function buildDefaultVideoConfig(cards: CardDoc[], username: string): VideoProje
 }
 
 interface PersistedSnapshot {
+  activePackId: PackId;
   recapData: GitHubRecapData | null;
   cards: CardDoc[];
   activeCardId: string;
@@ -84,6 +87,7 @@ interface PersistedSnapshot {
 
 export interface ProjectState {
   hydrated: boolean;
+  activePackId: PackId;
   recapData: GitHubRecapData | null;
   cards: CardDoc[];
   activeCardId: string;
@@ -95,15 +99,17 @@ export interface ProjectState {
   hydrateFromStorage: () => Promise<void>;
   clearLocalData: () => Promise<void>;
 
-  loadFromGitHub: (data: GitHubRecapData) => void;
-  startFromTemplate: (templateId: TemplateId) => void;
+  loadFromGitHub: (data: GitHubRecapData, packId?: PackId) => void;
+  startFromPack: (packId: PackId) => void;
+  switchPack: (packId: PackId) => void;
+  startFromTemplate: (templateId: TemplateId, packId?: PackId) => void;
   startSampleDeck: () => void;
 
   setAspectRatio: (ratio: AspectRatio) => void;
   setActiveCardId: (cardId: string) => void;
   setSelectedLayerId: (layerId: string | null) => void;
 
-  addTemplateCard: (templateId: TemplateId) => void;
+  addTemplateCard: (templateId: TemplateId, packId?: PackId) => void;
   removeCard: (cardId: string) => void;
   resetActiveCard: () => void;
 
@@ -130,8 +136,9 @@ export interface ProjectState {
   setCustomAudio: (fileName: string | null, buffer: AudioBuffer | null) => void;
 }
 
-const initialCards = generateRecapCards(SAMPLE_RECAP_DATA);
-const initialVideo = buildDefaultVideoConfig(initialCards, SAMPLE_RECAP_DATA.profile.username);
+const DEFAULT_PACK: PackId = 'acid-flash';
+const initialCards = generatePackDeck(DEFAULT_PACK, SAMPLE_RECAP_DATA);
+const initialVideo = buildDefaultVideoConfig(initialCards, SAMPLE_RECAP_DATA.profile.username, DEFAULT_PACK);
 
 let saveTimer: number | null = null;
 function schedulePersist(state: ProjectState): void {
@@ -139,6 +146,7 @@ function schedulePersist(state: ProjectState): void {
   if (saveTimer !== null) window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     const snapshot: PersistedSnapshot = {
+      activePackId: state.activePackId,
       recapData: state.recapData,
       cards: state.cards,
       activeCardId: state.activeCardId,
@@ -153,6 +161,7 @@ export const useProjectStore = create<ProjectState>()(
   temporal(
     (setState, getState) => ({
       hydrated: false,
+      activePackId: DEFAULT_PACK,
       recapData: SAMPLE_RECAP_DATA,
       cards: initialCards,
       activeCardId: initialCards[0]?.id ?? '',
@@ -165,13 +174,17 @@ export const useProjectStore = create<ProjectState>()(
         try {
           const saved = (await get(STORAGE_KEY)) as PersistedSnapshot | undefined;
           if (saved && Array.isArray(saved.cards) && saved.cards.length > 0) {
+            const packId = saved.activePackId || DEFAULT_PACK;
             setState({
               hydrated: true,
+              activePackId: packId,
               recapData: saved.recapData ?? SAMPLE_RECAP_DATA,
               cards: saved.cards,
               activeCardId: saved.activeCardId || saved.cards[0].id,
               aspectRatio: saved.aspectRatio || '4:5',
-              video: saved.video || buildDefaultVideoConfig(saved.cards, saved.recapData?.profile.username ?? 'developer'),
+              video:
+                saved.video ||
+                buildDefaultVideoConfig(saved.cards, saved.recapData?.profile.username ?? 'developer', packId),
             });
             return;
           }
@@ -183,22 +196,25 @@ export const useProjectStore = create<ProjectState>()(
 
       clearLocalData: async () => {
         await del(STORAGE_KEY).catch(() => undefined);
-        const freshCards = generateRecapCards(SAMPLE_RECAP_DATA);
+        const freshCards = generatePackDeck(DEFAULT_PACK, SAMPLE_RECAP_DATA);
         setState({
+          activePackId: DEFAULT_PACK,
           recapData: SAMPLE_RECAP_DATA,
           cards: freshCards,
           activeCardId: freshCards[0].id,
           selectedLayerId: null,
           aspectRatio: '4:5',
-          video: buildDefaultVideoConfig(freshCards, SAMPLE_RECAP_DATA.profile.username),
+          video: buildDefaultVideoConfig(freshCards, SAMPLE_RECAP_DATA.profile.username, DEFAULT_PACK),
           customAudioBuffer: null,
         });
       },
 
-      loadFromGitHub: (data) => {
-        const cards = generateRecapCards(data);
-        const video = buildDefaultVideoConfig(cards, data.profile.username);
+      loadFromGitHub: (data, packIdOverride) => {
+        const packId = packIdOverride ?? getState().activePackId;
+        const cards = generatePackDeck(packId, data);
+        const video = buildDefaultVideoConfig(cards, data.profile.username, packId);
         setState({
+          activePackId: packId,
           recapData: data,
           cards,
           activeCardId: cards[0]?.id ?? '',
@@ -208,13 +224,47 @@ export const useProjectStore = create<ProjectState>()(
         schedulePersist(getState());
       },
 
-      startFromTemplate: (templateId) => {
-        const currentData = getState().recapData ?? SAMPLE_RECAP_DATA;
-        const primaryCard = getTemplateMeta(templateId).buildCard(currentData);
-        const existingDeck = generateRecapCards(currentData).filter((c) => c.templateId !== templateId);
-        const cards = [primaryCard, ...existingDeck.slice(0, 5)];
-        const video = buildDefaultVideoConfig(cards, currentData.profile.username);
+      startFromPack: (packId) => {
+        const data = getState().recapData ?? SAMPLE_RECAP_DATA;
+        const cards = generatePackDeck(packId, data);
+        const video = buildDefaultVideoConfig(cards, data.profile.username, packId);
         setState({
+          activePackId: packId,
+          recapData: data,
+          cards,
+          activeCardId: cards[0]?.id ?? '',
+          selectedLayerId: null,
+          video,
+        });
+        schedulePersist(getState());
+      },
+
+      switchPack: (packId) => {
+        const data = getState().recapData ?? SAMPLE_RECAP_DATA;
+        const prevAudio = getState().video.audio;
+        const cards = generatePackDeck(packId, data);
+        const video = buildDefaultVideoConfig(cards, data.profile.username, packId);
+        video.audio = prevAudio;
+        setState({
+          activePackId: packId,
+          cards,
+          activeCardId: cards[0]?.id ?? '',
+          selectedLayerId: null,
+          video,
+        });
+        schedulePersist(getState());
+      },
+
+      startFromTemplate: (templateId, packIdOverride) => {
+        const packId = packIdOverride ?? getState().activePackId;
+        const currentData = getState().recapData ?? SAMPLE_RECAP_DATA;
+        const pack = getDesignerPack(packId);
+        const primaryCard = pack.buildCard(templateId, currentData);
+        const fullDeck = generatePackDeck(packId, currentData).filter((c) => c.templateId !== templateId);
+        const cards = [primaryCard, ...fullDeck.slice(0, 6)];
+        const video = buildDefaultVideoConfig(cards, currentData.profile.username, packId);
+        setState({
+          activePackId: packId,
           recapData: currentData,
           cards,
           activeCardId: primaryCard.id,
@@ -225,8 +275,9 @@ export const useProjectStore = create<ProjectState>()(
       },
 
       startSampleDeck: () => {
-        const cards = generateRecapCards(SAMPLE_RECAP_DATA);
-        const video = buildDefaultVideoConfig(cards, SAMPLE_RECAP_DATA.profile.username);
+        const packId = getState().activePackId;
+        const cards = generatePackDeck(packId, SAMPLE_RECAP_DATA);
+        const video = buildDefaultVideoConfig(cards, SAMPLE_RECAP_DATA.profile.username, packId);
         setState({
           recapData: SAMPLE_RECAP_DATA,
           cards,
@@ -250,9 +301,10 @@ export const useProjectStore = create<ProjectState>()(
         setState({ selectedLayerId });
       },
 
-      addTemplateCard: (templateId) => {
+      addTemplateCard: (templateId, packIdOverride) => {
+        const packId = packIdOverride ?? getState().activePackId;
         const data = getState().recapData ?? SAMPLE_RECAP_DATA;
-        const base = getTemplateMeta(templateId).buildCard(data);
+        const base = getDesignerPack(packId).buildCard(templateId, data);
         const uniqueId = `${base.id}-${Date.now().toString(36)}`;
         const newCard: CardDoc = { ...base, id: uniqueId };
         const newScene: VideoScene = {
@@ -291,7 +343,8 @@ export const useProjectStore = create<ProjectState>()(
         const s = getState();
         const active = s.cards.find((c) => c.id === s.activeCardId);
         if (!active) return;
-        const rebuilt = getTemplateMeta(active.templateId).buildCard(s.recapData ?? SAMPLE_RECAP_DATA);
+        const packId = active.packId ?? s.activePackId;
+        const rebuilt = getDesignerPack(packId).buildCard(active.templateId, s.recapData ?? SAMPLE_RECAP_DATA);
         const restored: CardDoc = { ...rebuilt, id: active.id };
         setState({
           cards: s.cards.map((c) => (c.id === active.id ? restored : c)),
@@ -566,6 +619,7 @@ export const useProjectStore = create<ProjectState>()(
     {
       limit: 30,
       partialize: (state) => ({
+        activePackId: state.activePackId,
         cards: state.cards,
         aspectRatio: state.aspectRatio,
         video: state.video,

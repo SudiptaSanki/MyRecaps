@@ -131,6 +131,16 @@ export interface GitHubRecapData {
   personality: DevPersonalityResult | null;
 }
 
+export type PackId =
+  | 'acid-flash'
+  | 'mint-2k-zine'
+  | 'crimson-stage'
+  | 'catalog-98'
+  | 'riso-talkshow'
+  | 'broadcast-red'
+  | 'pop-halftone'
+  | 'y2k-hardware';
+
 export type TemplateId =
   | 'year-in-code'
   | 'github-identity'
@@ -157,7 +167,7 @@ export type FontFamilyId =
   | 'Schibsted Grotesk'
   | 'Martian Mono';
 
-export type TextFillStyle = 'solid' | 'chrome' | 'outline' | 'extrude';
+export type TextFillStyle = 'solid' | 'chrome' | 'outline' | 'extrude' | 'gold-crimson';
 export type ImageTreatment = 'none' | 'halftone' | 'duotone' | 'flash' | 'pixelate' | 'grayscale';
 export type BackgroundPattern =
   | 'none'
@@ -239,6 +249,7 @@ export interface ImageLayer extends BaseLayer {
   src: string; // URL, dataURL, or blob URL
   fit: 'cover' | 'contain';
   treatment: ImageTreatment;
+  blendMode?: GlobalCompositeOperation;
   duotoneDark?: string;
   duotoneLight?: string;
   borderColor?: string;
@@ -313,6 +324,7 @@ export interface CardBackground {
 
 export interface CardDoc {
   id: string;
+  packId?: PackId;
   templateId: TemplateId;
   title: string;
   subtitle: string;

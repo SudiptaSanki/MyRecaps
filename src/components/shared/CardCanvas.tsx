@@ -47,7 +47,8 @@ export function CardCanvas({
     };
 
     const startLoop = () => {
-      const start = performance.now();
+      // Start slightly past frame 0 so layers are immediately visible while animating cleanly
+      const start = performance.now() - 420;
       const cycleSec = 3.2;
       const tick = (now: number) => {
         if (cancelled) return;
@@ -64,16 +65,23 @@ export function CardCanvas({
       rafId = requestAnimationFrame(tick);
     };
 
-    // Draw immediately with available assets, then re-draw once fonts & images finish decoding
+    // Draw immediately with cached assets
     drawStatic();
 
-    Promise.all([ensureFontsLoaded(), preloadCardAssets([card], sharedAssetCache)]).then(() => {
+    // Redraw as soon as local/remote images decode (don't block images behind external font fetch!)
+    preloadCardAssets([card], sharedAssetCache).then(() => {
       if (cancelled) return;
       if (playing) {
-        startLoop();
+        if (!rafId) startLoop();
       } else {
         drawStatic();
       }
+    });
+
+    // Redraw again once web fonts finish loading
+    ensureFontsLoaded().then(() => {
+      if (cancelled) return;
+      if (!playing) drawStatic();
     });
 
     return () => {

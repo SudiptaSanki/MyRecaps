@@ -16,6 +16,41 @@ function buildSampleCalendar(): ContributionDay[] {
   return days;
 }
 
+export interface SamplePortraitOption {
+  id: string;
+  label: string;
+  src: string;
+  credit: string;
+}
+
+/** Verified CC0 Public Domain portraits (Unsplash via Wikimedia Commons), hosted locally */
+export const SAMPLE_PORTRAITS: SamplePortraitOption[] = [
+  {
+    id: 'editorial',
+    label: 'Editorial Glasses',
+    src: '/samples/portrait-editorial.jpg',
+    credit: 'Portrait (Unsplash / Wikimedia Commons, CC0)',
+  },
+  {
+    id: 'stage',
+    label: 'Studio Rim Light',
+    src: '/samples/portrait-stage.jpg',
+    credit: 'Shadowed Portrait (Unsplash / Wikimedia Commons, CC0)',
+  },
+  {
+    id: 'bw',
+    label: 'Monochrome Print',
+    src: '/samples/portrait-bw.jpg',
+    credit: 'Black and white portrait (Unsplash / Wikimedia Commons, CC0)',
+  },
+  {
+    id: 'closeup',
+    label: 'Close-Up Frame',
+    src: '/samples/portrait-closeup.jpg',
+    credit: 'Face portrait (Unsplash / Wikimedia Commons, CC0)',
+  },
+];
+
 /**
  * Sample developer dataset used ONLY for the homepage template showcase
  * and when a user chooses "Start from template" without connecting GitHub yet.
@@ -31,7 +66,7 @@ export const SAMPLE_RECAP_DATA: GitHubRecapData = {
     id: 4092817,
     username: 'maya-k',
     name: 'Maya Kulkarni',
-    avatarUrl: 'procedural:y2k-avatar',
+    avatarUrl: '/samples/portrait-editorial.jpg',
     bio: 'Building fast browser audio tools, shader toys, and tiny CLI utilities.',
     company: 'Independent',
     location: 'Bengaluru',
