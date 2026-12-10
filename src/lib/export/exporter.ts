@@ -600,7 +600,7 @@ export async function tryNativeShareFile(
 }
 
 export function openXShareIntent(username: string): void {
-  const text = `My 2026 Developer Recap for @${username} — built with My Recaps.`;
+  const text = `My 2026 Recap for @${username}, built with My Recaps.`;
   const url = `https://x.com/intent/post?text=${encodeURIComponent(text)}`;
   window.open(url, '_blank', 'noopener,noreferrer');
 }

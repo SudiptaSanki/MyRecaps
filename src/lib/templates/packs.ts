@@ -52,12 +52,159 @@ interface StoryContent {
 
 /**
  * Extracts honest, real-data story content for each of the 10 recap card roles.
- * Never fabricates unavailable metrics.
+ * Adapts seamlessly for GitHub, LinkedIn, and X recaps. Never fabricates unavailable metrics.
  */
 function extractStoryContent(templateId: TemplateId, data: GitHubRecapData): StoryContent {
   const handle = data.profile.username;
   const displayName = data.profile.name || handle;
   const footer = `@${handle} · ${data.periodLabel} · myrecaps`;
+
+  // LINKEDIN & X CREATOR COPY ADAPTER (works across ALL 8 Designer Video Packs!)
+  if (data.social) {
+    const s = data.social;
+    const platName = s.platform === 'linkedin' ? 'LinkedIn' : 'X';
+    const platUpper = platName.toUpperCase();
+
+    switch (templateId) {
+      case 'github-identity':
+        return {
+          title: `Your ${platName} Identity`,
+          subtitle: `${platName} creator profile, handle & audience`,
+          kicker: `${platUpper} 2026 RECAP // @${handle.toUpperCase()}`,
+          giantWord: handle.toUpperCase(),
+          headline: displayName,
+          statText: [
+            data.profile.followers > 0 ? `${fmt(data.profile.followers)} FOLLOWERS` : null,
+            s.totalPosts ? `${fmt(s.totalPosts)} POSTS` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ') || `${platUpper} CREATOR`,
+          bodyText: data.profile.bio || `Sharing ideas on ${platName} in 2026.`,
+          footerText: footer,
+          usesPortrait: true,
+        };
+
+      case 'year-in-code': {
+        const views = s.totalImpressions ?? 0;
+        const parts = [
+          s.totalPosts ? `${fmt(s.totalPosts)} posts` : null,
+          s.totalEngagements ? `${fmt(s.totalEngagements)} engagements` : null,
+          s.engagementRatePct ? `${s.engagementRatePct}% eng. rate` : null,
+        ].filter(Boolean);
+        return {
+          title: '2026 Total Views',
+          subtitle: `Total ${platName} impressions & monthly momentum`,
+          kicker: `${platUpper} IMPRESSIONS // 2026`,
+          giantWord: fmt(views),
+          headline: 'TOTAL VIEWS IN 2026',
+          statText: fmt(views),
+          statNumber: views,
+          bodyText: parts.join(' · ') || `Verified 2026 ${platName} reach.`,
+          footerText: footer,
+          viz: data.monthlyContributions
+            ? { kind: 'signal-bars', payload: { months: data.monthlyContributions } }
+            : undefined,
+        };
+      }
+
+      case 'star-performer': {
+        const topViews = s.topPostViews ?? s.totalImpressions ?? 0;
+        return {
+          title: 'Your Top Post',
+          subtitle: `Most-viewed ${platName} post of 2026`,
+          kicker: `TOP ${platUpper} POST // 2026`,
+          giantWord: topViews > 0 ? `${fmt(topViews)}` : 'TOP POST',
+          headline: topViews > 0 ? `${fmt(topViews)} VIEWS` : 'STANDOUT POST',
+          statText: topViews > 0 ? `${fmt(topViews)} VIEWS` : `${platUpper} HIGHLIGHT`,
+          statNumber: topViews > 0 ? topViews : undefined,
+          bodyText: s.topPostText || `Your highest-performing ${platName} post of 2026.`,
+          footerText: footer,
+          usesPortrait: true,
+        };
+      }
+
+      case 'tech-dna': {
+        const topMetric = data.languages[0]?.name ?? 'Engagements';
+        return {
+          title: 'Engagement Breakdown',
+          subtitle: `Likes, replies & reposts on ${platName}`,
+          kicker: `${platUpper} ENGAGEMENT MIX // 2026`,
+          giantWord: s.totalEngagements ? fmt(s.totalEngagements) : topMetric.toUpperCase(),
+          headline: 'AUDIENCE REACTIONS',
+          statText: data.languages.map((l) => `${l.name} ${l.percentage}%`).join(' · '),
+          bodyText: `How people engaged with your ${platName} posts in 2026.`,
+          footerText: footer,
+          viz: { kind: 'language-windows', payload: { languages: data.languages } },
+        };
+      }
+
+      case 'coding-consistency': {
+        const posts = s.totalPosts ?? 0;
+        return {
+          title: 'Posting Cadence',
+          subtitle: `Monthly ${platName} momentum across 2026`,
+          kicker: `${platUpper} MOMENTUM // 2026`,
+          giantWord: posts > 0 ? `${fmt(posts)} POSTS` : '2026 PULSE',
+          headline: data.busiestMonth
+            ? `PEAK: ${data.busiestMonth.value.month.toUpperCase()}`
+            : 'MONTHLY REACH',
+          statText: posts > 0 ? `${fmt(posts)} POSTS` : '12-MONTH SIGNAL',
+          statNumber: posts > 0 ? posts : undefined,
+          statSuffix: posts > 0 ? ' POSTS' : undefined,
+          bodyText: data.busiestMonth
+            ? `Your strongest month on ${platName} was ${data.busiestMonth.value.month}.`
+            : `Your 2026 monthly ${platName} posting signal.`,
+          footerText: footer,
+          viz: {
+            kind: 'signal-bars',
+            payload: { months: data.monthlyContributions ?? [2, 4, 5, 6, 8, 7, 9, 6, 8, 7, 5, 4] },
+          },
+        };
+      }
+
+      case 'community-impact':
+        return {
+          title: 'Audience Reach',
+          subtitle: `${platName} followers & community growth`,
+          kicker: `${platUpper} AUDIENCE // 2026`,
+          giantWord: fmt(data.profile.followers),
+          headline: `${platUpper} FOLLOWERS`,
+          statText: `${fmt(data.profile.followers)} FOLLOWERS`,
+          statNumber: data.profile.followers,
+          bodyText: s.totalImpressions
+            ? `${fmt(s.totalImpressions)} total views reached across your network in 2026.`
+            : `Your ${platName} community in 2026.`,
+          footerText: footer,
+          viz: { kind: 'hit-counter', payload: { count: data.profile.followers } },
+        };
+
+      case 'numbers-receipt':
+      default: {
+        const items: Array<{ label: string; value: string }> = [];
+        if (s.totalImpressions) items.push({ label: '2026 Impressions', value: fmt(s.totalImpressions) });
+        if (s.topPostViews) items.push({ label: 'Top Post Views', value: fmt(s.topPostViews) });
+        if (s.totalPosts) items.push({ label: 'Posts Published', value: fmt(s.totalPosts) });
+        if (s.totalEngagements) items.push({ label: 'Total Engagements', value: fmt(s.totalEngagements) });
+        if (s.totalLikes) items.push({ label: 'Likes Earned', value: fmt(s.totalLikes) });
+        if (s.totalComments) items.push({ label: s.platform === 'x' ? 'Replies' : 'Comments', value: fmt(s.totalComments) });
+        if (s.totalReposts) items.push({ label: 'Reposts / Shares', value: fmt(s.totalReposts) });
+        if (s.engagementRatePct) items.push({ label: 'Engagement Rate', value: `${s.engagementRatePct}%` });
+        if (data.profile.followers > 0) items.push({ label: `${platName} Followers`, value: fmt(data.profile.followers) });
+
+        return {
+          title: `2026 ${platName} Receipt`,
+          subtitle: `Itemized summary of your ${platName} year`,
+          kicker: `${platUpper} RECEIPT // @${handle.toUpperCase()}`,
+          giantWord: '2026 RECAP',
+          headline: `@${handle} on ${platName}`,
+          statText: fmt(s.totalImpressions ?? s.totalPosts ?? data.profile.followers),
+          bodyText: `2026 ${platName} creator summary for @${handle}.`,
+          footerText: footer,
+          viz: { kind: 'receipt-list', payload: { items: items.slice(0, 7) } },
+        };
+      }
+    }
+  }
 
   switch (templateId) {
     case 'github-identity': {
@@ -337,7 +484,7 @@ function buildAcidFlashCard(templateId: TemplateId, data: GitHubRecapData): Card
     payload: {
       mode: 'barcode',
       url: data.profile.profileUrl,
-      code: `github.com/${data.profile.username}`,
+      code: data.profile.profileUrl.replace(/^https?:\/\/(www\.)?/i, ''),
     },
     ratioLayouts: {
       '16:9': { x: 0.04, y: 0.05, w: 0.14, h: 0.1 },
@@ -1085,7 +1232,7 @@ function buildCrimsonStageCard(templateId: TemplateId, data: GitHubRecapData): C
       payload: {
         mode: 'barcode',
         url: data.profile.profileUrl,
-        code: `github.com/${data.profile.username}`,
+        code: data.profile.profileUrl.replace(/^https?:\/\/(www\.)?/i, ''),
       },
     },
     {

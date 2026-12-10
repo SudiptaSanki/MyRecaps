@@ -36,8 +36,28 @@ export type DataSourceKind =
   | 'github-rest'
   | 'github-graphql'
   | 'github-public-calendar'
+  | 'social-export-file'
+  | 'manual-input'
   | 'derived'
   | 'sample';
+
+export type RecapPlatform = 'github' | 'linkedin' | 'x';
+
+export interface SocialRecapExtras {
+  platform: 'linkedin' | 'x';
+  totalImpressions: number | null;
+  totalPosts: number | null;
+  totalEngagements: number | null;
+  totalLikes: number | null;
+  totalComments: number | null;
+  totalReposts: number | null;
+  engagementRatePct: number | null;
+  topPostText: string | null;
+  topPostViews: number | null;
+  topPostUrl: string | null;
+  topPostDate: string | null;
+  sourceFileName: string | null;
+}
 
 export interface MetricValue<T> {
   value: T;
@@ -81,6 +101,8 @@ export interface DevPersonalityResult {
 }
 
 export interface GitHubRecapData {
+  platform?: RecapPlatform;
+  social?: SocialRecapExtras;
   isSample: boolean;
   fetchedAt: string; // ISO
   periodLabel: string; // e.g. "Jan 1 – Dec 10, 2026"

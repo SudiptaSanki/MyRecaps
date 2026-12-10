@@ -42,13 +42,16 @@ export function PrivacyPage() {
         </section>
 
         <section className="space-y-3 border-t border-[rgba(18,18,17,0.14)] pt-6">
-          <h2 className="text-[20px] font-semibold">2. What GitHub information is accessed</h2>
+          <h2 className="text-[20px] font-semibold">2. What GitHub, LinkedIn &amp; X information is accessed</h2>
           <ul className="space-y-2 text-[14px] text-[#4B4944] list-disc pl-5">
             <li>
-              <strong>Public mode (default):</strong> Requests your public profile, public repositories, public 2026 contribution calendar, and public 2026 PR/issue search counts directly from your browser.
+              <strong>GitHub public mode (default):</strong> Requests your public profile, public repositories, public 2026 contribution calendar, and public 2026 PR/issue search counts directly from your browser.
             </li>
             <li>
               <strong>Optional GitHub token:</strong> If you optionally enter a Personal Access Token to unlock higher rate limits or private contribution counts, it is sent solely from your browser to <code className="font-mono-ui">api.github.com/graphql</code> and is never stored remotely.
+            </li>
+            <li>
+              <strong>LinkedIn &amp; X analytics exports:</strong> Any <code className="font-mono-ui">.xlsx</code>, <code className="font-mono-ui">.csv</code>, or <code className="font-mono-ui">tweets.js</code> file you choose to import is parsed strictly inside your browser tab and is never uploaded to any server.
             </li>
             <li>
               <strong>No fabricated statistics:</strong> Metrics that cannot be reliably retrieved are omitted rather than shown as zero.

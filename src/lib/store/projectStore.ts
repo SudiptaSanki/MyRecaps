@@ -47,12 +47,21 @@ function buildDefaultVideoConfig(cards: CardDoc[], data: GitHubRecapData, packId
     transitionIn: i === 0 ? 'crossfade' : transitions[i % transitions.length],
   }));
 
+  const platform = data.platform ?? 'github';
+  const cleanUrl = data.profile.profileUrl.replace(/^https?:\/\/(www\.)?/i, '');
+  const introSubline =
+    platform === 'linkedin'
+      ? '2026 LINKEDIN RECAP'
+      : platform === 'x'
+      ? '2026 X RECAP'
+      : '2026 DEVELOPER RECAP';
+
   return {
     fps: 30,
     intro: {
       enabled: true,
       headline: `@${username}`,
-      subline: '2026 DEVELOPER RECAP',
+      subline: introSubline,
       bgColor: pack.introColors.bg,
       inkColor: pack.introColors.ink,
       accentColor: pack.introColors.accent,
@@ -61,7 +70,7 @@ function buildDefaultVideoConfig(cards: CardDoc[], data: GitHubRecapData, packId
     outro: {
       enabled: true,
       headline: 'SEE YOU IN 2027',
-      subline: `github.com/${username} · myrecaps`,
+      subline: `${cleanUrl} · myrecaps`,
       bgColor: pack.outroColors.bg,
       inkColor: pack.outroColors.ink,
       accentColor: pack.outroColors.accent,
@@ -582,7 +591,7 @@ export const useProjectStore = create<ProjectState>()(
           payload: {
             mode,
             url: data.profile.profileUrl,
-            code: `github.com/${data.profile.username}`,
+            code: data.profile.profileUrl.replace(/^https?:\/\/(www\.)?/i, ''),
           },
         };
         setState((st) => ({

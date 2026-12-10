@@ -95,7 +95,13 @@ export function StudioPage() {
               @{username} · 2026
             </div>
             <div className="text-[11px] font-mono-ui text-[#4B4944] truncate">
-              {recapData?.isSample ? 'Sample data (editable)' : 'Live GitHub data'}
+              {recapData?.isSample
+                ? 'Sample data (editable)'
+                : recapData?.platform === 'linkedin'
+                ? 'LinkedIn 2026 recap'
+                : recapData?.platform === 'x'
+                ? 'X 2026 recap'
+                : 'Live GitHub data'}
             </div>
           </div>
 
@@ -122,7 +128,7 @@ export function StudioPage() {
           >
             <Github size={13} />
             <span className="hidden md:inline">
-              {recapData?.isSample ? 'Connect GitHub' : 'Switch account'}
+              {recapData?.isSample ? 'Connect profile' : 'Switch account'}
             </span>
           </Link>
         </div>

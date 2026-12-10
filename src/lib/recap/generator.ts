@@ -6,6 +6,28 @@ import { getTemplateMeta } from '@/lib/templates/catalog';
  * available GitHub data. Never forces hollow cards when an account has limited activity.
  */
 export function selectRecapTemplateIds(data: GitHubRecapData): TemplateId[] {
+  // LinkedIn & X Creator Recap card selection (only includes cards backed by real data!)
+  if (data.social) {
+    const chosen: TemplateId[] = ['github-identity'];
+    if ((data.social.totalImpressions ?? 0) > 0) {
+      chosen.push('year-in-code'); // Total 2026 Impressions card
+    }
+    if (data.social.topPostText || (data.social.topPostViews ?? 0) > 0) {
+      chosen.push('star-performer'); // Top 2026 Post card
+    }
+    if (data.languages.length >= 2) {
+      chosen.push('tech-dna'); // Engagement breakdown card
+    }
+    if (data.monthlyContributions && data.monthlyContributions.some((v) => v > 0)) {
+      chosen.push('coding-consistency'); // Monthly posting/reach cadence card
+    }
+    if (data.profile.followers >= 20) {
+      chosen.push('community-impact'); // Audience reach card
+    }
+    chosen.push('numbers-receipt'); // Itemized 2026 Creator Summary receipt
+    return chosen.slice(0, 7);
+  }
+
   const chosen: TemplateId[] = [];
 
   // 1. Always start with Identity

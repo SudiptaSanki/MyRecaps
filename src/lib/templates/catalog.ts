@@ -503,7 +503,7 @@ function buildGitHubIdentity(data: GitHubRecapData): CardDoc {
         payload: {
           mode: 'barcode',
           url: data.profile.profileUrl,
-          code: `github.com/${data.profile.username}`,
+          code: data.profile.profileUrl.replace(/^https?:\/\/(www\.)?/i, ''),
         },
         ratioLayouts: {
           '16:9': { x: 0.62, y: 0.81, w: 0.32, h: 0.11 },
@@ -521,7 +521,10 @@ function buildGitHubIdentity(data: GitHubRecapData): CardDoc {
         h: 0.04,
         rotation: 0,
         opacity: 0.72,
-        content: `${data.profile.publicRepos} PUBLIC REPOS · ${fmtNum(data.profile.followers)} FOLLOWERS · @${data.profile.username}`,
+        content:
+          data.platform === 'linkedin' || data.platform === 'x'
+            ? `${data.profile.publicRepos} POSTS · ${fmtNum(data.profile.followers)} FOLLOWERS · @${data.profile.username}`
+            : `${data.profile.publicRepos} PUBLIC REPOS · ${fmtNum(data.profile.followers)} FOLLOWERS · @${data.profile.username}`,
         fontFamily: 'Martian Mono',
         fontSize: 19,
         fontWeight: 600,
