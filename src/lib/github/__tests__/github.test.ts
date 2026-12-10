@@ -3,6 +3,7 @@ import { parseGitHubInput } from '../validate';
 import { deriveCalendarStats, deriveLanguagesFromRepos } from '../client';
 import { selectRecapTemplateIds } from '@/lib/recap/generator';
 import { SAMPLE_RECAP_DATA } from '@/lib/templates/sampleData';
+import { BUNDLED_TRACKS, recommendTrackForRecap } from '@/lib/audio/synth';
 
 describe('parseGitHubInput', () => {
   it('accepts valid usernames with optional @ prefix', () => {
@@ -90,5 +91,34 @@ describe('deriveLanguagesFromRepos & selectRecapTemplateIds', () => {
     };
     const quietIds = selectRecapTemplateIds(quietData);
     expect(quietIds).toEqual(['github-identity', 'numbers-receipt']);
+  });
+
+  it('recommends varied soundtracks based on developer activity rather than hardcoding one', () => {
+    expect(BUNDLED_TRACKS.length).toBeGreaterThanOrEqual(7);
+
+    const streakHeavy = recommendTrackForRecap({
+      ...SAMPLE_RECAP_DATA,
+      longestStreak: { value: 62, source: 'derived' },
+    });
+    const prHeavy = recommendTrackForRecap({
+      ...SAMPLE_RECAP_DATA,
+      longestStreak: { value: 12, source: 'derived' },
+      contributions2026: { value: 500, source: 'derived' },
+      prsMerged2026: { value: 45, source: 'github-rest' },
+    });
+    const chillYear = recommendTrackForRecap({
+      ...SAMPLE_RECAP_DATA,
+      longestStreak: { value: 4, source: 'derived' },
+      contributions2026: { value: 65, source: 'derived' },
+      prsMerged2026: { value: 1, source: 'github-rest' },
+      prsOpened2026: { value: 1, source: 'github-rest' },
+      totalStars: { value: 8, source: 'github-rest' },
+      languages: SAMPLE_RECAP_DATA.languages.slice(0, 2),
+      personality: null,
+    });
+
+    expect(streakHeavy.trackId).toBe('arcade-overdrive');
+    expect(prHeavy.trackId).toBe('hyperlink-house');
+    expect(chillYear.trackId).toBe('cassette-lofi');
   });
 });

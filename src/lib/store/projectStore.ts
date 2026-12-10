@@ -20,11 +20,14 @@ import { getTemplateMeta } from '@/lib/templates/catalog';
 import { generatePackDeck, getDesignerPack } from '@/lib/templates/packs';
 import { SAMPLE_RECAP_DATA } from '@/lib/templates/sampleData';
 import { STICKER_CATALOG } from '@/lib/render/stickers';
+import { recommendTrackForRecap } from '@/lib/audio/synth';
 
 const STORAGE_KEY = 'myrecaps-2026-project-v2';
 
-function buildDefaultVideoConfig(cards: CardDoc[], username: string, packId: PackId): VideoProjectConfig {
+function buildDefaultVideoConfig(cards: CardDoc[], data: GitHubRecapData, packId: PackId): VideoProjectConfig {
   const pack = getDesignerPack(packId);
+  const username = data.profile.username;
+  const recommended = recommendTrackForRecap(data);
   const transitions: TransitionStyle[] = [
     'slide-left',
     'zoom-in',
@@ -66,7 +69,7 @@ function buildDefaultVideoConfig(cards: CardDoc[], username: string, packId: Pac
     },
     scenes,
     audio: {
-      trackId: 'dialup-breakbeat',
+      trackId: recommended.trackId,
       customFileName: null,
       volume: 0.72,
       muted: false,
@@ -138,7 +141,7 @@ export interface ProjectState {
 
 const DEFAULT_PACK: PackId = 'acid-flash';
 const initialCards = generatePackDeck(DEFAULT_PACK, SAMPLE_RECAP_DATA);
-const initialVideo = buildDefaultVideoConfig(initialCards, SAMPLE_RECAP_DATA.profile.username, DEFAULT_PACK);
+const initialVideo = buildDefaultVideoConfig(initialCards, SAMPLE_RECAP_DATA, DEFAULT_PACK);
 
 let saveTimer: number | null = null;
 function schedulePersist(state: ProjectState): void {
@@ -184,7 +187,7 @@ export const useProjectStore = create<ProjectState>()(
               aspectRatio: saved.aspectRatio || '4:5',
               video:
                 saved.video ||
-                buildDefaultVideoConfig(saved.cards, saved.recapData?.profile.username ?? 'developer', packId),
+                buildDefaultVideoConfig(saved.cards, saved.recapData ?? SAMPLE_RECAP_DATA, packId),
             });
             return;
           }
@@ -204,7 +207,7 @@ export const useProjectStore = create<ProjectState>()(
           activeCardId: freshCards[0].id,
           selectedLayerId: null,
           aspectRatio: '4:5',
-          video: buildDefaultVideoConfig(freshCards, SAMPLE_RECAP_DATA.profile.username, DEFAULT_PACK),
+          video: buildDefaultVideoConfig(freshCards, SAMPLE_RECAP_DATA, DEFAULT_PACK),
           customAudioBuffer: null,
         });
       },
@@ -212,7 +215,7 @@ export const useProjectStore = create<ProjectState>()(
       loadFromGitHub: (data, packIdOverride) => {
         const packId = packIdOverride ?? getState().activePackId;
         const cards = generatePackDeck(packId, data);
-        const video = buildDefaultVideoConfig(cards, data.profile.username, packId);
+        const video = buildDefaultVideoConfig(cards, data, packId);
         setState({
           activePackId: packId,
           recapData: data,
@@ -227,7 +230,7 @@ export const useProjectStore = create<ProjectState>()(
       startFromPack: (packId) => {
         const data = getState().recapData ?? SAMPLE_RECAP_DATA;
         const cards = generatePackDeck(packId, data);
-        const video = buildDefaultVideoConfig(cards, data.profile.username, packId);
+        const video = buildDefaultVideoConfig(cards, data, packId);
         setState({
           activePackId: packId,
           recapData: data,
@@ -243,7 +246,7 @@ export const useProjectStore = create<ProjectState>()(
         const data = getState().recapData ?? SAMPLE_RECAP_DATA;
         const prevAudio = getState().video.audio;
         const cards = generatePackDeck(packId, data);
-        const video = buildDefaultVideoConfig(cards, data.profile.username, packId);
+        const video = buildDefaultVideoConfig(cards, data, packId);
         video.audio = prevAudio;
         setState({
           activePackId: packId,
@@ -262,7 +265,7 @@ export const useProjectStore = create<ProjectState>()(
         const primaryCard = pack.buildCard(templateId, currentData);
         const fullDeck = generatePackDeck(packId, currentData).filter((c) => c.templateId !== templateId);
         const cards = [primaryCard, ...fullDeck.slice(0, 6)];
-        const video = buildDefaultVideoConfig(cards, currentData.profile.username, packId);
+        const video = buildDefaultVideoConfig(cards, currentData, packId);
         setState({
           activePackId: packId,
           recapData: currentData,
@@ -277,7 +280,7 @@ export const useProjectStore = create<ProjectState>()(
       startSampleDeck: () => {
         const packId = getState().activePackId;
         const cards = generatePackDeck(packId, SAMPLE_RECAP_DATA);
-        const video = buildDefaultVideoConfig(cards, SAMPLE_RECAP_DATA.profile.username, packId);
+        const video = buildDefaultVideoConfig(cards, SAMPLE_RECAP_DATA, packId);
         setState({
           recapData: SAMPLE_RECAP_DATA,
           cards,

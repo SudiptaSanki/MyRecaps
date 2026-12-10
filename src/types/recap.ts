@@ -374,7 +374,16 @@ export interface IntroOutroConfig {
   durationSec: number;
 }
 
-export type BundledTrackId = 'none' | 'dialup-breakbeat' | 'chrome-horizon' | 'pixel-tape' | 'custom';
+export type BundledTrackId =
+  | 'none'
+  | 'dialup-breakbeat'
+  | 'chrome-horizon'
+  | 'pixel-tape'
+  | 'midnight-terminal'
+  | 'hyperlink-house'
+  | 'cassette-lofi'
+  | 'arcade-overdrive'
+  | 'custom';
 
 export interface VideoAudioConfig {
   trackId: BundledTrackId;

@@ -1,16 +1,30 @@
-import { useState } from 'react';
-import { Archive, CheckCircle2, Download, Film, Image as ImageIcon, Loader2, Share2, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  Archive,
+  CheckCircle2,
+  Download,
+  Film,
+  Image as ImageIcon,
+  Loader2,
+  Share2,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { RATIO_DIMENSIONS, type AspectRatio, type CardDoc } from '@/types/recap';
 import {
   buildCardFilename,
+  buildVideoFilename,
   buildZipFilename,
   exportAllCardsToZip,
   exportCardToPngBlob,
+  exportRecapVideo,
   openLinkedInShareIntent,
   openXShareIntent,
   triggerBlobDownload,
   tryNativeShareFile,
+  type VideoExportProgress,
 } from '@/lib/export/exporter';
+import { useProjectStore } from '@/lib/store/projectStore';
 
 interface ExportShareModalProps {
   cards: CardDoc[];
@@ -29,13 +43,24 @@ export function ExportShareModal({
   onSwitchToVideo,
   onClose,
 }: ExportShareModalProps) {
+  const video = useProjectStore((s) => s.video);
+  const customAudioBuffer = useProjectStore((s) => s.customAudioBuffer);
+
   const [highRes, setHighRes] = useState(false);
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
+  const [videoProgress, setVideoProgress] = useState<VideoExportProgress | null>(null);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const dims = RATIO_DIMENSIONS[ratio];
   const activeIdx = Math.max(0, cards.findIndex((c) => c.id === activeCard.id));
+  const isBusy = busyMsg !== null || videoProgress !== null;
+
+  const handleClose = () => {
+    abortRef.current?.abort();
+    onClose();
+  };
 
   const handleDownloadActivePng = async () => {
     setBusyMsg('Rendering high-quality PNG…');
@@ -68,6 +93,35 @@ export function ExportShareModal({
       setErrMsg(err instanceof Error ? err.message : 'ZIP export failed.');
     } finally {
       setBusyMsg(null);
+    }
+  };
+
+  /** Direct 1-click video export & download right inside the modal! */
+  const handleDirectVideoExport = async () => {
+    setErrMsg(null);
+    setDoneMsg(null);
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const result = await exportRecapVideo({
+        cards,
+        video,
+        ratio,
+        customAudioBuffer,
+        signal: controller.signal,
+        onProgress: (p) => setVideoProgress(p),
+      });
+      const filename = buildVideoFilename(username, ratio, result.ext);
+      triggerBlobDownload(result.blob, filename);
+      setDoneMsg(
+        `Downloaded ${filename} (${(result.blob.size / 1024 / 1024).toFixed(2)} MB · ${result.durationSec.toFixed(1)}s)`
+      );
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Video export failed.');
+    } finally {
+      setVideoProgress(null);
+      abortRef.current = null;
     }
   };
 
@@ -122,7 +176,7 @@ export function ExportShareModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close export dialog"
             className="w-8 h-8 flex items-center justify-center rounded-[6px] hover:bg-[#E6E2D9]"
           >
@@ -130,7 +184,7 @@ export function ExportShareModal({
           </button>
         </div>
 
-        <div className="p-5 space-y-5">
+        <div className="p-5 space-y-4">
           {/* Resolution toggle */}
           <label className="flex items-center justify-between bg-[#E6E2D9] px-3.5 py-2.5 rounded-[6px] cursor-pointer">
             <div>
@@ -151,7 +205,7 @@ export function ExportShareModal({
           <div className="space-y-2.5">
             <button
               type="button"
-              disabled={busyMsg !== null}
+              disabled={isBusy}
               onClick={handleDownloadActivePng}
               className="btn-primary w-full h-11 px-4 text-[14px] inline-flex items-center justify-between"
             >
@@ -164,7 +218,7 @@ export function ExportShareModal({
 
             <button
               type="button"
-              disabled={busyMsg !== null}
+              disabled={isBusy}
               onClick={handleDownloadAllZip}
               className="btn-secondary w-full h-11 px-4 text-[14px] inline-flex items-center justify-between"
             >
@@ -175,22 +229,61 @@ export function ExportShareModal({
               <Download size={15} />
             </button>
 
+            {/* Direct 1-click Video Export & Download! */}
             <button
               type="button"
-              disabled={busyMsg !== null}
+              disabled={isBusy}
+              onClick={handleDirectVideoExport}
+              className="w-full h-11 px-4 rounded-[6px] bg-[#141413] text-[#F1EEE7] hover:bg-[#242422] disabled:opacity-50 text-[14px] font-medium inline-flex items-center justify-between transition-colors"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Film size={16} />
+                Export &amp; download animated video (MP4 / WebM)
+              </span>
+              <span className="font-mono-ui text-[11px] text-[#D6FF38]">30 FPS</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isBusy}
               onClick={() => {
                 onClose();
                 onSwitchToVideo();
               }}
-              className="w-full h-11 px-4 rounded-[6px] bg-[#141413] text-[#F1EEE7] hover:bg-[#242422] text-[14px] font-medium inline-flex items-center justify-between transition-colors"
+              className="w-full h-9 px-3 text-[12px] text-[#4B4944] hover:text-[#121211] inline-flex items-center justify-center gap-1.5"
             >
-              <span className="inline-flex items-center gap-2">
-                <Film size={16} />
-                Create &amp; export animated video (MP4 / WebM)
-              </span>
-              <span className="font-mono-ui text-[11px] text-[#D6FF38]">30 FPS</span>
+              <SlidersHorizontal size={13} />
+              Open Video Studio to edit scenes, transitions &amp; music first
             </button>
           </div>
+
+          {/* Live Video Encoding Progress inside Modal */}
+          {videoProgress && (
+            <div className="bg-[#141413] text-[#F1EEE7] rounded-[6px] p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-[12px] font-mono-ui">
+                <span className="inline-flex items-center gap-2 text-[#D6FF38] truncate">
+                  <Loader2 size={14} className="animate-spin shrink-0" />
+                  <span className="truncate">{videoProgress.message}</span>
+                </span>
+                <div className="flex items-center gap-2.5 shrink-0 ml-2">
+                  <span>{videoProgress.percent}%</span>
+                  <button
+                    type="button"
+                    onClick={() => abortRef.current?.abort()}
+                    className="text-[#FCA5A5] hover:underline"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+              <div className="w-full h-2 bg-[#2B2B28] overflow-hidden rounded-full">
+                <div
+                  className="h-full bg-[#FF4A12] transition-[width] duration-150"
+                  style={{ width: `${videoProgress.percent}%` }}
+                />
+              </div>
+            </div>
+          )}
 
           {/* Direct Sharing */}
           <div className="pt-3 border-t border-[rgba(18,18,17,0.14)] space-y-2.5">
@@ -198,7 +291,7 @@ export function ExportShareModal({
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                disabled={busyMsg !== null}
+                disabled={isBusy}
                 onClick={() => handleShareActive('linkedin')}
                 className="btn-secondary h-10 text-[13px]"
               >
@@ -206,7 +299,7 @@ export function ExportShareModal({
               </button>
               <button
                 type="button"
-                disabled={busyMsg !== null}
+                disabled={isBusy}
                 onClick={() => handleShareActive('x')}
                 className="btn-secondary h-10 text-[13px]"
               >
@@ -214,7 +307,7 @@ export function ExportShareModal({
               </button>
               <button
                 type="button"
-                disabled={busyMsg !== null}
+                disabled={isBusy}
                 onClick={() => handleShareActive('native')}
                 className="btn-secondary h-10 text-[13px] inline-flex items-center justify-center gap-1.5"
               >
@@ -223,7 +316,7 @@ export function ExportShareModal({
               </button>
             </div>
             <p className="text-[11px] text-[#78746C]">
-              Because LinkedIn and X require manual media attachment in browser post flows, clicking either downloads your PNG and opens the post composer.
+              Because LinkedIn and X require manual media attachment in browser post flows, clicking either downloads your file and opens the post composer.
             </p>
           </div>
 

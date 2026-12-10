@@ -1,7 +1,9 @@
-import type { BundledTrackId } from '@/types/recap';
+import type { BundledTrackId, GitHubRecapData } from '@/types/recap';
+
+export type SynthTrackId = Exclude<BundledTrackId, 'none' | 'custom'>;
 
 export interface BundledTrackMeta {
-  id: Exclude<BundledTrackId, 'none' | 'custom'>;
+  id: SynthTrackId;
   name: string;
   vibe: string;
   bpm: number;
@@ -12,25 +14,89 @@ export const BUNDLED_TRACKS: BundledTrackMeta[] = [
   {
     id: 'dialup-breakbeat',
     name: 'Dial-Up Breakbeat',
-    vibe: 'Crisp Y2K breakbeat + warm chords',
+    vibe: 'Crisp Y2K breakbeat + electric piano chords',
     bpm: 124,
     licenseNote: 'Original in-app Web Audio synthesis (CC0 / free for commercial & social video export)',
   },
   {
     id: 'chrome-horizon',
     name: 'Chrome Horizon',
-    vibe: 'Glassy FM synth pulse + sub bass',
+    vibe: 'Glassy FM synth pulse + tight sub bass',
     bpm: 112,
+    licenseNote: 'Original in-app Web Audio synthesis (CC0 / free for commercial & social video export)',
+  },
+  {
+    id: 'hyperlink-house',
+    name: 'Hyperlink House',
+    vibe: 'Upbeat Y2K filter house + bright chord stabs',
+    bpm: 128,
     licenseNote: 'Original in-app Web Audio synthesis (CC0 / free for commercial & social video export)',
   },
   {
     id: 'pixel-tape',
     name: 'Pixel Tape Loop',
-    vibe: 'Retro lo-fi square-wave groove',
+    vibe: 'Retro 8-bit square-wave chiptune groove',
     bpm: 98,
     licenseNote: 'Original in-app Web Audio synthesis (CC0 / free for commercial & social video export)',
   },
+  {
+    id: 'midnight-terminal',
+    name: 'Midnight Terminal',
+    vibe: 'Deep cyber-dub bassline + crisp synth plucks',
+    bpm: 104,
+    licenseNote: 'Original in-app Web Audio synthesis (CC0 / free for commercial & social video export)',
+  },
+  {
+    id: 'cassette-lofi',
+    name: 'Cassette Lo-Fi',
+    vibe: 'Warm chill boom-bap + dusty Rhodes keys',
+    bpm: 86,
+    licenseNote: 'Original in-app Web Audio synthesis (CC0 / free for commercial & social video export)',
+  },
+  {
+    id: 'arcade-overdrive',
+    name: 'Arcade Overdrive',
+    vibe: 'Fast retro synthwave drive + sparkling arps',
+    bpm: 136,
+    licenseNote: 'Original in-app Web Audio synthesis (CC0 / free for commercial & social video export)',
+  },
 ];
+
+/**
+ * Picks the best-fitting default soundtrack from the user's real GitHub activity
+ * instead of hardcoding one track for every account. Users can change it anytime.
+ */
+export function recommendTrackForRecap(data: GitHubRecapData): {
+  trackId: SynthTrackId;
+  reason: string;
+} {
+  const contribs = data.contributions2026?.value ?? 0;
+  const streak = data.longestStreak?.value ?? 0;
+  const prs = (data.prsMerged2026?.value ?? 0) + (data.prsOpened2026?.value ?? 0);
+  const stars = data.totalStars.value;
+  const langCount = data.languages.length;
+  const personaCode = data.personality?.code ?? '';
+
+  if (streak >= 45 || contribs >= 2200) {
+    return { trackId: 'arcade-overdrive', reason: 'Matched to your high-velocity 2026 streak' };
+  }
+  if (prs >= 35 || personaCode.includes('ARCH-02')) {
+    return { trackId: 'hyperlink-house', reason: 'Matched to your active open-source collaborations' };
+  }
+  if (stars >= 250 || personaCode.includes('ARCH-05')) {
+    return { trackId: 'chrome-horizon', reason: 'Matched to your standout starred repositories' };
+  }
+  if (contribs >= 900 || streak >= 20) {
+    return { trackId: 'dialup-breakbeat', reason: 'Matched to your steady year-long shipping pace' };
+  }
+  if (langCount >= 4 || personaCode.includes('ARCH-04')) {
+    return { trackId: 'pixel-tape', reason: 'Matched to your multi-language stack energy' };
+  }
+  if (contribs > 0 && contribs < 180) {
+    return { trackId: 'cassette-lofi', reason: 'Matched to your laid-back 2026 coding rhythm' };
+  }
+  return { trackId: 'midnight-terminal', reason: 'Matched to your focused builder cadence' };
+}
 
 function createNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   const len = Math.floor(ctx.sampleRate * 0.25);
@@ -44,62 +110,175 @@ function createNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   return buf;
 }
 
+interface TrackSpec {
+  bpm: number;
+  kicks: number[];
+  snares: number[];
+  hatMode: '8th' | '16th' | 'offbeat';
+  chords: number[][];
+  bassWave: OscillatorType;
+  padWave: OscillatorType;
+  arpWave: OscillatorType;
+  arpOctave: number;
+  padCutoff: number;
+  snareFreq: number;
+}
+
+const TRACK_SPECS: Record<SynthTrackId, TrackSpec> = {
+  'dialup-breakbeat': {
+    bpm: 124,
+    kicks: [0, 6, 10],
+    snares: [4, 12],
+    hatMode: '8th',
+    chords: [
+      [220.0, 261.63, 329.63, 392.0],
+      [174.61, 220.0, 261.63, 329.63],
+      [196.0, 246.94, 293.66, 392.0],
+      [164.81, 196.0, 246.94, 329.63],
+    ],
+    bassWave: 'sawtooth',
+    padWave: 'sawtooth',
+    arpWave: 'triangle',
+    arpOctave: 2,
+    padCutoff: 1400,
+    snareFreq: 2400,
+  },
+  'chrome-horizon': {
+    bpm: 112,
+    kicks: [0, 4, 8, 12],
+    snares: [4, 12],
+    hatMode: 'offbeat',
+    chords: [
+      [261.63, 329.63, 392.0, 493.88],
+      [220.0, 261.63, 329.63, 440.0],
+      [174.61, 220.0, 261.63, 349.23],
+      [196.0, 246.94, 293.66, 392.0],
+    ],
+    bassWave: 'triangle',
+    padWave: 'sine',
+    arpWave: 'sine',
+    arpOctave: 2,
+    padCutoff: 1800,
+    snareFreq: 2800,
+  },
+  'hyperlink-house': {
+    bpm: 128,
+    kicks: [0, 4, 8, 12],
+    snares: [4, 12],
+    hatMode: 'offbeat',
+    chords: [
+      [246.94, 293.66, 369.99, 440.0], // Bm7
+      [196.0, 246.94, 293.66, 369.99], // Gmaj7
+      [293.66, 369.99, 440.0, 554.37], // Dmaj7
+      [220.0, 277.18, 329.63, 440.0], // A
+    ],
+    bassWave: 'sawtooth',
+    padWave: 'sawtooth',
+    arpWave: 'triangle',
+    arpOctave: 2,
+    padCutoff: 2100,
+    snareFreq: 3100,
+  },
+  'pixel-tape': {
+    bpm: 98,
+    kicks: [0, 7, 10],
+    snares: [4, 12],
+    hatMode: '8th',
+    chords: [
+      [293.66, 349.23, 440.0],
+      [233.08, 293.66, 349.23],
+      [261.63, 329.63, 392.0],
+      [220.0, 261.63, 329.63],
+    ],
+    bassWave: 'square',
+    padWave: 'triangle',
+    arpWave: 'square',
+    arpOctave: 2,
+    padCutoff: 1100,
+    snareFreq: 1800,
+  },
+  'midnight-terminal': {
+    bpm: 104,
+    kicks: [0, 3, 8, 14],
+    snares: [4, 12],
+    hatMode: '16th',
+    chords: [
+      [164.81, 196.0, 246.94, 293.66], // Em7
+      [196.0, 246.94, 293.66, 369.99], // Gmaj7
+      [146.83, 185.0, 220.0, 293.66], // D
+      [130.81, 164.81, 196.0, 246.94], // Cmaj7
+    ],
+    bassWave: 'sine',
+    padWave: 'triangle',
+    arpWave: 'sine',
+    arpOctave: 2,
+    padCutoff: 950,
+    snareFreq: 2100,
+  },
+  'cassette-lofi': {
+    bpm: 86,
+    kicks: [0, 7, 10],
+    snares: [4, 12],
+    hatMode: '8th',
+    chords: [
+      [261.63, 311.13, 392.0, 466.16], // Cm7
+      [207.65, 261.63, 311.13, 392.0], // Abmaj7
+      [233.08, 293.66, 349.23, 466.16], // Bb6
+      [196.0, 233.08, 293.66, 349.23], // Gm7
+    ],
+    bassWave: 'sine',
+    padWave: 'sine',
+    arpWave: 'triangle',
+    arpOctave: 1,
+    padCutoff: 850,
+    snareFreq: 1400,
+  },
+  'arcade-overdrive': {
+    bpm: 136,
+    kicks: [0, 4, 8, 12, 14],
+    snares: [4, 12],
+    hatMode: '16th',
+    chords: [
+      [220.0, 261.63, 329.63, 440.0], // Am
+      [261.63, 329.63, 392.0, 523.25], // C
+      [293.66, 349.23, 440.0, 587.33], // Dm
+      [196.0, 246.94, 293.66, 392.0], // G
+    ],
+    bassWave: 'sawtooth',
+    padWave: 'sawtooth',
+    arpWave: 'square',
+    arpOctave: 2,
+    padCutoff: 2400,
+    snareFreq: 2900,
+  },
+};
+
 function scheduleTrack(
   ctx: BaseAudioContext,
   destination: AudioNode,
-  trackId: Exclude<BundledTrackId, 'none' | 'custom'>,
+  trackId: SynthTrackId,
   durationSec: number,
   startOffset = 0
 ): void {
+  const spec = TRACK_SPECS[trackId] ?? TRACK_SPECS['dialup-breakbeat'];
   const noiseBuf = createNoiseBuffer(ctx);
-  const bpm = trackId === 'dialup-breakbeat' ? 124 : trackId === 'chrome-horizon' ? 112 : 98;
-  const stepSec = 60 / bpm / 4; // 16th note
+  const stepSec = 60 / spec.bpm / 4; // 16th note
   const totalSteps = Math.ceil(durationSec / stepSec);
-
-  const chordSets: Record<typeof trackId, number[][]> = {
-    'dialup-breakbeat': [
-      [220, 261.63, 329.63, 392.0], // Am7
-      [174.61, 220, 261.63, 329.63], // Fmaj7
-      [196.0, 246.94, 293.66, 392.0], // G6
-      [164.81, 196.0, 246.94, 329.63], // Em7
-    ],
-    'chrome-horizon': [
-      [261.63, 329.63, 392.0, 493.88], // Cmaj7
-      [220.0, 261.63, 329.63, 440.0], // Am
-      [174.61, 220.0, 261.63, 349.23], // F
-      [196.0, 246.94, 293.66, 392.0], // G
-    ],
-    'pixel-tape': [
-      [293.66, 349.23, 440.0], // Dm
-      [233.08, 293.66, 349.23], // Bb
-      [261.63, 329.63, 392.0], // C
-      [220.0, 261.63, 329.63], // Am
-    ],
-  };
-
-  const chords = chordSets[trackId];
 
   for (let step = 0; step < totalSteps; step++) {
     const t = startOffset + step * stepSec;
     const barStep = step % 16;
-    const chordIdx = Math.floor(step / 16) % chords.length;
-    const chord = chords[chordIdx];
+    const chordIdx = Math.floor(step / 16) % spec.chords.length;
+    const chord = spec.chords[chordIdx];
 
     // Kick drum
-    const isKick =
-      trackId === 'dialup-breakbeat'
-        ? barStep === 0 || barStep === 6 || barStep === 10
-        : trackId === 'chrome-horizon'
-          ? barStep === 0 || barStep === 4 || barStep === 8 || barStep === 12
-          : barStep === 0 || barStep === 7 || barStep === 10;
-
-    if (isKick) {
+    if (spec.kicks.includes(barStep)) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(145, t);
+      osc.frequency.setValueAtTime(150, t);
       osc.frequency.exponentialRampToValueAtTime(42, t + 0.11);
-      gain.gain.setValueAtTime(0.42, t);
+      gain.gain.setValueAtTime(0.4, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
       osc.connect(gain);
       gain.connect(destination);
@@ -108,15 +287,14 @@ function scheduleTrack(
     }
 
     // Snare / crisp clap
-    const isSnare = barStep === 4 || barStep === 12;
-    if (isSnare) {
+    if (spec.snares.includes(barStep)) {
       const src = ctx.createBufferSource();
       src.buffer = noiseBuf;
       const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.value = trackId === 'pixel-tape' ? 1800 : 2400;
+      filter.frequency.value = spec.snareFreq;
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.18, t);
+      gain.gain.setValueAtTime(0.17, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
       src.connect(filter);
       filter.connect(gain);
@@ -126,14 +304,20 @@ function scheduleTrack(
     }
 
     // Hi-hat groove
-    if (barStep % 2 === 0 || (trackId === 'dialup-breakbeat' && barStep === 15)) {
+    const playHat =
+      spec.hatMode === '16th'
+        ? true
+        : spec.hatMode === 'offbeat'
+          ? barStep % 4 === 2
+          : barStep % 2 === 0;
+    if (playHat) {
       const src = ctx.createBufferSource();
       src.buffer = noiseBuf;
       const filter = ctx.createBiquadFilter();
       filter.type = 'highpass';
       filter.frequency.value = 6800;
       const gain = ctx.createGain();
-      const accent = barStep % 4 === 2 ? 0.08 : 0.04;
+      const accent = barStep % 4 === 2 ? 0.085 : 0.038;
       gain.gain.setValueAtTime(accent, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
       src.connect(filter);
@@ -143,54 +327,58 @@ function scheduleTrack(
       src.stop(t + 0.05);
     }
 
-    // Bass note on downbeats
-    if (barStep === 0 || barStep === 8) {
+    // Driving bassline
+    if (barStep === 0 || barStep === 8 || (trackId === 'arcade-overdrive' && barStep % 4 === 2)) {
       const bass = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
-      bass.type = trackId === 'pixel-tape' ? 'square' : 'sawtooth';
+      bass.type = spec.bassWave;
       bass.frequency.setValueAtTime(chord[0] / 2, t);
       filter.type = 'lowpass';
       filter.frequency.value = 460;
       gain.gain.setValueAtTime(0.16, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 6);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 5.5);
       bass.connect(filter);
       filter.connect(gain);
       gain.connect(destination);
       bass.start(t);
-      bass.stop(t + stepSec * 6.2);
+      bass.stop(t + stepSec * 5.8);
     }
 
-    // Chord pad on bar start
-    if (barStep === 0) {
+    // Chord pad / house stab
+    const playChord =
+      trackId === 'hyperlink-house' ? barStep === 0 || barStep === 6 || barStep === 10 : barStep === 0;
+    if (playChord) {
+      const dur = trackId === 'hyperlink-house' ? stepSec * 3.5 : stepSec * 15;
       chord.forEach((freq) => {
         const osc = ctx.createOscillator();
         const filter = ctx.createBiquadFilter();
         const gain = ctx.createGain();
-        osc.type = trackId === 'pixel-tape' ? 'triangle' : 'sawtooth';
+        osc.type = spec.padWave;
         osc.frequency.setValueAtTime(freq, t);
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(1400, t);
-        filter.frequency.exponentialRampToValueAtTime(620, t + stepSec * 14);
+        filter.frequency.setValueAtTime(spec.padCutoff, t);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(420, spec.padCutoff * 0.45), t + dur);
         gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(0.045, t + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 15);
+        gain.gain.linearRampToValueAtTime(0.045, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
         osc.connect(filter);
         filter.connect(gain);
         gain.connect(destination);
         osc.start(t);
-        osc.stop(t + stepSec * 15.2);
+        osc.stop(t + dur + 0.05);
       });
     }
 
-    // Melodic Y2K synth arpeggio
-    if (barStep % 2 === 0) {
-      const noteFreq = chord[step % chord.length] * 2;
+    // Melodic Y2K synth arpeggio / pluck
+    const playArp = trackId === 'cassette-lofi' ? barStep % 4 === 0 : barStep % 2 === 0;
+    if (playArp) {
+      const noteFreq = chord[step % chord.length] * spec.arpOctave;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = trackId === 'chrome-horizon' ? 'sine' : trackId === 'pixel-tape' ? 'square' : 'triangle';
+      osc.type = spec.arpWave;
       osc.frequency.setValueAtTime(noteFreq, t);
-      gain.gain.setValueAtTime(0.055, t);
+      gain.gain.setValueAtTime(trackId === 'pixel-tape' || trackId === 'arcade-overdrive' ? 0.042 : 0.055, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 1.8);
       osc.connect(gain);
       gain.connect(destination);
@@ -259,7 +447,9 @@ export async function renderMixToAudioBuffer(options: {
 
 export async function decodeUploadedAudio(file: File): Promise<AudioBuffer> {
   const arrayBuffer = await file.arrayBuffer();
-  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = new AudioCtx();
   try {
     return await ctx.decodeAudioData(arrayBuffer.slice(0));
@@ -279,11 +469,14 @@ export async function startAudioPreview(options: {
   volume: number;
   muted: boolean;
   durationSec?: number;
+  offsetSec?: number;
 }): Promise<AudioPreviewController | null> {
   if (options.muted || options.trackId === 'none') return null;
   if (options.trackId === 'custom' && !options.customBuffer) return null;
 
-  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = new AudioCtx();
   await ctx.resume().catch(() => undefined);
 
@@ -298,10 +491,13 @@ export async function startAudioPreview(options: {
     src.buffer = options.customBuffer;
     src.loop = true;
     src.connect(gain);
-    src.start(0);
+    const startAt = options.offsetSec
+      ? options.offsetSec % Math.max(0.1, options.customBuffer.duration)
+      : 0;
+    src.start(0, startAt);
   } else if (options.trackId !== 'custom') {
-    const previewLen = options.durationSec ?? 32;
-    scheduleTrack(ctx, gain, options.trackId, previewLen, ctx.currentTime + 0.03);
+    const previewLen = options.durationSec ?? 45;
+    scheduleTrack(ctx, gain, options.trackId, previewLen, ctx.currentTime + 0.02);
   }
 
   return {

@@ -9,6 +9,7 @@ import {
   Pause,
   Play,
   Share2,
+  Square,
   Upload,
   Volume2,
   VolumeX,
@@ -39,9 +40,11 @@ import { preloadCardAssets, sharedAssetCache } from '@/lib/render/engine';
 import {
   BUNDLED_TRACKS,
   decodeUploadedAudio,
+  recommendTrackForRecap,
   startAudioPreview,
   type AudioPreviewController,
 } from '@/lib/audio/synth';
+import { SAMPLE_RECAP_DATA } from '@/lib/templates/sampleData';
 
 const ANIM_OPTIONS: Array<{ id: SceneAnimationStyle; label: string }> = [
   { id: 'y2k-snap', label: 'Y2K Snap' },
@@ -72,6 +75,11 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
   const setCustomAudio = useProjectStore((s) => s.setCustomAudio);
 
   const username = recapData?.profile.username || 'developer';
+  const recommendation = useMemo(
+    () => recommendTrackForRecap(recapData ?? SAMPLE_RECAP_DATA),
+    [recapData]
+  );
+
   const { segments, totalDurationSec } = useMemo(
     () => buildTimelineSegments(cards, video),
     [cards, video]
@@ -81,12 +89,17 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const prevBufRef = useRef<HTMLCanvasElement | null>(null);
   const nextBufRef = useRef<HTMLCanvasElement | null>(null);
-  const audioCtrlRef = useRef<AudioPreviewController | null>(null);
+  const videoAudioCtrlRef = useRef<AudioPreviewController | null>(null);
+  const auditionCtrlRef = useRef<AudioPreviewController | null>(null);
   const audioFileRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const currentTimeRef = useRef(0);
+  currentTimeRef.current = currentTime;
+
+  const [auditionTrackId, setAuditionTrackId] = useState<BundledTrackId | null>(null);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [rightTab, setRightTab] = useState<'scenes' | 'intro' | 'audio'>('scenes');
 
@@ -103,10 +116,17 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
   const previewW = ratio === '16:9' ? 960 : 640;
   const previewH = Math.round((previewW * dims.height) / dims.width);
 
-  // Cleanup exported object URL & audio preview on unmount
+  const stopAudition = () => {
+    auditionCtrlRef.current?.stop();
+    auditionCtrlRef.current = null;
+    setAuditionTrackId(null);
+  };
+
+  // Cleanup all audio controllers & object URLs on unmount
   useEffect(() => {
     return () => {
-      audioCtrlRef.current?.stop();
+      videoAudioCtrlRef.current?.stop();
+      auditionCtrlRef.current?.stop();
       if (exportedVideo?.objectUrl) URL.revokeObjectURL(exportedVideo.objectUrl);
     };
   }, [exportedVideo?.objectUrl]);
@@ -153,13 +173,14 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
     };
 
     draw();
-    Promise.all([ensureFontsLoaded(), preloadCardAssets(cards, sharedAssetCache)]).then(draw);
+    preloadCardAssets(cards, sharedAssetCache).then(draw);
+    ensureFontsLoaded().then(draw);
     return () => {
       cancelled = true;
     };
   }, [isPlaying, currentTime, segments, video, ratio, previewW, previewH, totalDurationSec, cards]);
 
-  // Smooth requestAnimationFrame preview playback synced with Web Audio
+  // Video canvas rAF loop (decoupled from audio selection so switching music NEVER restarts or freezes video!)
   useEffect(() => {
     if (!isPlaying || totalDurationSec <= 0) return;
     const canvas = canvasRef.current;
@@ -174,18 +195,8 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
       await Promise.all([ensureFontsLoaded(), preloadCardAssets(cards, sharedAssetCache)]);
       if (cancelled) return;
 
-      const startOffset = currentTime >= totalDurationSec - 0.1 ? 0 : currentTime;
+      const startOffset = currentTimeRef.current >= totalDurationSec - 0.1 ? 0 : currentTimeRef.current;
       const startPerf = performance.now() - startOffset * 1000;
-
-      audioCtrlRef.current?.stop();
-      audioCtrlRef.current = await startAudioPreview({
-        trackId: video.audio.trackId,
-        customBuffer: customAudioBuffer,
-        volume: video.audio.volume,
-        muted: video.audio.muted,
-        durationSec: totalDurationSec,
-      });
-
       const { prevBuf, nextBuf } = getScratchCanvases();
       let lastUiUpdate = 0;
 
@@ -207,7 +218,6 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
           );
           setCurrentTime(totalDurationSec);
           setIsPlaying(false);
-          audioCtrlRef.current?.stop();
           return;
         }
 
@@ -239,14 +249,96 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
     return () => {
       cancelled = true;
       if (rafId) cancelAnimationFrame(rafId);
-      audioCtrlRef.current?.stop();
     };
-  }, [isPlaying]);
+  }, [isPlaying, segments, totalDurationSec, ratio, previewW, previewH]);
+
+  // REACTIVE LIVE AUDIO HOT-SWAP:
+  // Whenever the user changes soundtrack, toggles Mute, or uploads custom audio while the video is playing,
+  // the audio switches live in real time without pausing or restarting!
+  useEffect(() => {
+    if (!isPlaying) {
+      videoAudioCtrlRef.current?.stop();
+      videoAudioCtrlRef.current = null;
+      return;
+    }
+
+    // Stop any standalone audition track so two tracks never play on top of each other
+    stopAudition();
+
+    let cancelled = false;
+    videoAudioCtrlRef.current?.stop();
+    videoAudioCtrlRef.current = null;
+
+    startAudioPreview({
+      trackId: video.audio.trackId,
+      customBuffer: customAudioBuffer,
+      volume: video.audio.volume,
+      muted: video.audio.muted,
+      durationSec: Math.max(totalDurationSec + 5, 45),
+      offsetSec: currentTimeRef.current,
+    }).then((ctrl) => {
+      if (cancelled) {
+        ctrl?.stop();
+        return;
+      }
+      videoAudioCtrlRef.current = ctrl;
+    });
+
+    return () => {
+      cancelled = true;
+      videoAudioCtrlRef.current?.stop();
+      videoAudioCtrlRef.current = null;
+    };
+  }, [isPlaying, video.audio.trackId, video.audio.muted, customAudioBuffer, totalDurationSec]);
+
+  // Standalone track audition play/stop directly from each soundtrack button!
+  const handleToggleTrackAudition = async (trackId: BundledTrackId) => {
+    // If clicking stop on the currently auditioning track
+    if (auditionTrackId === trackId) {
+      stopAudition();
+      return;
+    }
+
+    // Select this track too so it's ready for video export
+    updateVideoConfig({ audio: { ...video.audio, trackId, muted: false } });
+
+    // If the video itself is currently playing, the reactive audio useEffect above hot-swaps automatically!
+    if (isPlaying) return;
+
+    stopAudition();
+    if (trackId === 'none') return;
+
+    setAuditionTrackId(trackId);
+    const ctrl = await startAudioPreview({
+      trackId,
+      customBuffer: customAudioBuffer,
+      volume: video.audio.volume,
+      muted: false,
+      durationSec: 20,
+    });
+    if (!ctrl) {
+      setAuditionTrackId(null);
+      return;
+    }
+    auditionCtrlRef.current = ctrl;
+  };
+
+  const handleSelectTrackRow = (trackId: BundledTrackId) => {
+    updateVideoConfig({ audio: { ...video.audio, trackId, muted: false } });
+    if (trackId === 'none') {
+      stopAudition();
+      return;
+    }
+    // If video is paused, auto-audition the newly clicked track so user gets instant sound feedback!
+    if (!isPlaying) {
+      handleToggleTrackAudition(trackId);
+    }
+  };
 
   const handleTogglePlay = () => {
+    stopAudition();
     if (isPlaying) {
       setIsPlaying(false);
-      audioCtrlRef.current?.stop();
     } else {
       if (currentTime >= totalDurationSec - 0.1) setCurrentTime(0);
       setIsPlaying(true);
@@ -258,6 +350,19 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
     try {
       const buf = await decodeUploadedAudio(file);
       setCustomAudio(file.name, buf);
+      // Audition uploaded track immediately if video is paused
+      if (!isPlaying) {
+        stopAudition();
+        setAuditionTrackId('custom');
+        const ctrl = await startAudioPreview({
+          trackId: 'custom',
+          customBuffer: buf,
+          volume: video.audio.volume,
+          muted: false,
+          durationSec: 20,
+        });
+        auditionCtrlRef.current = ctrl;
+      }
     } catch {
       setAudioError('Could not decode this audio file. Try an MP3, WAV, M4A, or OGG file.');
     }
@@ -265,7 +370,8 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
 
   const handleExportVideo = async () => {
     setIsPlaying(false);
-    audioCtrlRef.current?.stop();
+    stopAudition();
+    videoAudioCtrlRef.current?.stop();
     setExportError(null);
     if (exportedVideo?.objectUrl) {
       URL.revokeObjectURL(exportedVideo.objectUrl);
@@ -362,7 +468,6 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
             </span>
           </div>
 
-          {/* Export progress OR Export button */}
           {exportProgress ? (
             <div className="space-y-2 pt-1">
               <div className="flex items-center justify-between text-[12px] font-mono-ui">
@@ -392,7 +497,11 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <div className="text-[12px] text-[#A8A49B] font-mono-ui">
                 {dims.width}×{dims.height} · 30fps ·{' '}
-                {video.audio.muted || video.audio.trackId === 'none' ? 'Silent' : 'With audio'}
+                {video.audio.muted || video.audio.trackId === 'none'
+                  ? 'Silent'
+                  : video.audio.trackId === 'custom'
+                    ? video.audio.customFileName || 'Custom audio'
+                    : BUNDLED_TRACKS.find((t) => t.id === video.audio.trackId)?.name ?? 'Audio on'}
               </div>
               <button
                 type="button"
@@ -471,7 +580,7 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
         </div>
       </div>
 
-      {/* RIGHT: Timeline, Intro/Outro & Audio Inspector */}
+      {/* RIGHT: Timeline, Intro/Outro & Music Inspector */}
       <div className="lg:col-span-4 bg-[#F1EEE7] text-[#121211] border-l border-[rgba(18,18,17,0.14)] flex flex-col min-h-0">
         <div className="grid grid-cols-3 border-b border-[rgba(18,18,17,0.14)] bg-[#E6E2D9] shrink-0">
           {(
@@ -614,7 +723,6 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
           {/* INTRO / OUTRO TAB */}
           {rightTab === 'intro' && (
             <div className="space-y-5">
-              {/* Intro */}
               <div className="p-3.5 bg-white border border-[rgba(18,18,17,0.16)] rounded-[8px] space-y-3">
                 <label className="flex items-center justify-between text-[13px] font-semibold cursor-pointer">
                   <span>Opening intro scene</span>
@@ -655,7 +763,6 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
                 )}
               </div>
 
-              {/* Outro */}
               <div className="p-3.5 bg-white border border-[rgba(18,18,17,0.16)] rounded-[8px] space-y-3">
                 <label className="flex items-center justify-between text-[13px] font-semibold cursor-pointer">
                   <span>Closing outro scene</span>
@@ -698,19 +805,20 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
             </div>
           )}
 
-          {/* AUDIO / MUSIC TAB */}
+          {/* AUDIO / MUSIC TAB — 7 Open-Source Y2K Tracks + Per-Track Play Button + Live Hot-Swap! */}
           {rightTab === 'audio' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-[13px] font-semibold inline-flex items-center gap-1.5">
                   <Music size={15} />
-                  Soundtrack
+                  Y2K Soundtracks (CC0)
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    updateVideoConfig({ audio: { ...video.audio, muted: !video.audio.muted } })
-                  }
+                  onClick={() => {
+                    stopAudition();
+                    updateVideoConfig({ audio: { ...video.audio, muted: !video.audio.muted } });
+                  }}
                   className="btn-secondary h-8 px-2.5 text-[12px] inline-flex items-center gap-1.5"
                 >
                   {video.audio.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
@@ -718,17 +826,40 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
                 </button>
               </div>
 
-              {/* Silent option + Original Bundled Synth Loops */}
-              <div className="space-y-2">
+              <p className="text-[11.5px] text-[#4B4944] leading-snug">
+                Click any track to select &amp; preview immediately. If your video is already playing, the soundtrack switches live.
+              </p>
+
+              {/* Volume Control right near the top for easy adjustment while auditioning */}
+              <div className="space-y-1 bg-[#E6E2D9]/80 rounded-[6px] px-3 py-2">
+                <label className="text-[12px] flex justify-between">
+                  <span className="font-medium">Volume</span>
+                  <span className="font-mono-ui">{Math.round(video.audio.volume * 100)}%</span>
+                </label>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(video.audio.volume * 100)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value) / 100;
+                    updateVideoConfig({ audio: { ...video.audio, volume: v } });
+                    videoAudioCtrlRef.current?.setVolume(v);
+                    auditionCtrlRef.current?.setVolume(v);
+                  }}
+                  className="w-full accent-[#FF4A12]"
+                />
+              </div>
+
+              {/* Silent option + 7 Original Royalty-Free Y2K Tracks with Per-Track Play/Stop Buttons */}
+              <div className="space-y-1.5">
                 <button
                   type="button"
-                  onClick={() =>
-                    updateVideoConfig({ audio: { ...video.audio, trackId: 'none' } })
-                  }
-                  className={`w-full p-2.5 rounded-[6px] border text-left text-[13px] ${
+                  onClick={() => handleSelectTrackRow('none')}
+                  className={`w-full p-2.5 rounded-[6px] border text-left text-[12.5px] transition-colors ${
                     video.audio.trackId === 'none'
                       ? 'bg-white border-[#FF4A12] font-semibold'
-                      : 'bg-[#E6E2D9]/60 border-[rgba(18,18,17,0.14)]'
+                      : 'bg-[#E6E2D9]/60 border-[rgba(18,18,17,0.14)] hover:bg-white'
                   }`}
                 >
                   No music (export silent video)
@@ -737,31 +868,71 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
                   </div>
                 </button>
 
-                {BUNDLED_TRACKS.map((tr) => (
-                  <button
-                    key={tr.id}
-                    type="button"
-                    onClick={() =>
-                      updateVideoConfig({
-                        audio: { ...video.audio, trackId: tr.id as BundledTrackId, muted: false },
-                      })
-                    }
-                    className={`w-full p-2.5 rounded-[6px] border text-left ${
-                      video.audio.trackId === tr.id
-                        ? 'bg-white border-[#FF4A12]'
-                        : 'bg-[#E6E2D9]/60 border-[rgba(18,18,17,0.14)]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-[13px] font-semibold">
-                      <span>{tr.name}</span>
-                      <span className="font-mono-ui text-[11px] text-[#4B4944]">{tr.bpm} BPM</span>
+                {BUNDLED_TRACKS.map((tr) => {
+                  const isSelected = video.audio.trackId === tr.id;
+                  const isAuditioning =
+                    auditionTrackId === tr.id || (isPlaying && isSelected && !video.audio.muted);
+                  const isRecommended = recommendation.trackId === tr.id;
+
+                  return (
+                    <div
+                      key={tr.id}
+                      onClick={() => handleSelectTrackRow(tr.id)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectTrackRow(tr.id);
+                        }
+                      }}
+                      className={`w-full p-2.5 rounded-[6px] border flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-white border-[#FF4A12] ring-1 ring-[#FF4A12]/40'
+                          : 'bg-[#E6E2D9]/60 border-[rgba(18,18,17,0.14)] hover:bg-white'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[12.5px] font-semibold truncate">{tr.name}</span>
+                          <span className="font-mono-ui text-[10px] text-[#4B4944]">{tr.bpm} BPM</span>
+                          {isRecommended && (
+                            <span
+                              title={recommendation.reason}
+                              className="text-[10px] font-mono-ui text-[#15803D] bg-[#ECFDF5] px-1.5 py-0.5 rounded"
+                            >
+                              Auto-matched
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#4B4944] truncate">{tr.vibe}</div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isPlaying && isSelected) {
+                            setIsPlaying(false);
+                          } else {
+                            handleToggleTrackAudition(tr.id);
+                          }
+                        }}
+                        aria-label={isAuditioning ? `Stop ${tr.name}` : `Preview ${tr.name}`}
+                        className={`w-8 h-8 rounded-[5px] flex items-center justify-center shrink-0 border transition-colors ${
+                          isAuditioning
+                            ? 'bg-[#FF4A12] text-[#121211] border-[#121211]'
+                            : 'bg-[#F1EEE7] text-[#121211] border-[rgba(18,18,17,0.2)] hover:bg-[#121211] hover:text-[#F1EEE7]'
+                        }`}
+                      >
+                        {isAuditioning ? <Square size={12} fill="currentColor" /> : <Play size={13} />}
+                      </button>
                     </div>
-                    <div className="text-[11px] text-[#4B4944]">{tr.vibe}</div>
-                  </button>
-                ))}
+                  );
+                })}
               </div>
 
-              {/* Custom Audio Upload */}
+              {/* Custom Audio Upload + Direct Preview Button */}
               <div className="pt-3 border-t border-[rgba(18,18,17,0.14)] space-y-2">
                 <div className="text-[13px] font-semibold">Upload your own audio</div>
                 <input
@@ -775,38 +946,36 @@ export function VideoStudioPanel({ ratio }: { ratio: AspectRatio }) {
                     e.target.value = '';
                   }}
                 />
-                <button
-                  type="button"
-                  onClick={() => audioFileRef.current?.click()}
-                  className="btn-secondary w-full h-10 text-[13px] inline-flex items-center justify-center gap-2"
-                >
-                  <Upload size={14} />
-                  {video.audio.customFileName ? `Replace (${video.audio.customFileName})` : 'Choose MP3 / WAV / M4A'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => audioFileRef.current?.click()}
+                    className="btn-secondary flex-1 h-10 px-3 text-[12.5px] inline-flex items-center justify-center gap-2 min-w-0"
+                  >
+                    <Upload size={14} className="shrink-0" />
+                    <span className="truncate">
+                      {video.audio.customFileName ? `Replace (${video.audio.customFileName})` : 'Choose MP3 / WAV / M4A'}
+                    </span>
+                  </button>
+                  {customAudioBuffer && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTrackAudition('custom')}
+                      aria-label={auditionTrackId === 'custom' ? 'Stop custom audio' : 'Preview custom audio'}
+                      className={`w-10 h-10 rounded-[6px] flex items-center justify-center shrink-0 border ${
+                        auditionTrackId === 'custom'
+                          ? 'bg-[#FF4A12] text-[#121211] border-[#121211]'
+                          : 'bg-white border-[rgba(18,18,17,0.22)]'
+                      }`}
+                    >
+                      {auditionTrackId === 'custom' ? <Square size={13} fill="currentColor" /> : <Play size={14} />}
+                    </button>
+                  )}
+                </div>
                 {audioError && <p className="text-[12px] text-[#B91C1C]">{audioError}</p>}
                 <p className="text-[11px] text-[#78746C] leading-relaxed">
-                  Bundled tracks are synthesized originally in-browser with zero copyright restrictions. You are responsible for rights to any personal audio file you upload; files never leave your browser.
+                  All 7 bundled tracks are synthesized originally in-browser under CC0 with zero copyright restrictions. You are responsible for rights to any personal audio file you upload; files never leave your browser.
                 </p>
-              </div>
-
-              {/* Volume Control */}
-              <div className="pt-2 space-y-1">
-                <label className="text-[12px] flex justify-between">
-                  <span>Volume</span>
-                  <span className="font-mono-ui">{Math.round(video.audio.volume * 100)}%</span>
-                </label>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={Math.round(video.audio.volume * 100)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) / 100;
-                    updateVideoConfig({ audio: { ...video.audio, volume: v } });
-                    audioCtrlRef.current?.setVolume(v);
-                  }}
-                  className="w-full accent-[#FF4A12]"
-                />
               </div>
             </div>
           )}
